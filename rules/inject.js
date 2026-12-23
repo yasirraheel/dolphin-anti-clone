@@ -44,6 +44,8 @@
   }
 
   function installBaseStyles(rules) {
+    const root = document.head || document.documentElement;
+    if (!root) return;
     const selectors = [];
     for (const r of rules) {
       if (Array.isArray(r.hideSelectors)) selectors.push(...r.hideSelectors);
@@ -53,7 +55,7 @@
     if (!style) {
       style = document.createElement("style");
       style.id = id;
-      (document.head || document.documentElement).appendChild(style);
+      root.appendChild(style);
     }
 
     const parts = [
@@ -1118,6 +1120,8 @@
 
   function renderChatSidebar() {
     if (!CHAT_HOST) return;
+    const mountRoot = document.body || document.documentElement;
+    if (!mountRoot) return;
     const isLight = resolveChatTheme() === "light";
     const bg = isLight ? "#f9f9f9" : "#171717";
     const bgCard = isLight ? "#ffffff" : "#212121";
@@ -1412,17 +1416,25 @@
     }).catch(() => {});
   }
 
-  applyAll();
-  setTimeout(applyAll, 150);
-  setTimeout(applyAll, 400);
-  setTimeout(applyAll, 900);
+  try { applyAll(); } catch (_) {}
+  setTimeout(() => { try { applyAll(); } catch (_) {} }, 100);
+  setTimeout(() => { try { applyAll(); } catch (_) {} }, 350);
+  setTimeout(() => { try { applyAll(); } catch (_) {} }, 900);
 
-  const observer = new MutationObserver(scheduleApply);
-  if (document.documentElement) {
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+  function startObserverWhenReady() {
+    if (document.documentElement) {
+      try {
+        const observer = new MutationObserver(scheduleApply);
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+      } catch (_) {}
+      try { applyAll(); } catch (_) {}
+    } else {
+      setTimeout(startObserverWhenReady, 40);
+    }
   }
+  startObserverWhenReady();
   document.addEventListener("DOMContentLoaded", scheduleApply);
   window.addEventListener("load", scheduleApply);
   window.addEventListener("popstate", scheduleApply);
-  setInterval(applyAll, 1000);
+  setInterval(() => { try { applyAll(); } catch (_) {} }, 1000);
 })
