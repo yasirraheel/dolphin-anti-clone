@@ -8,6 +8,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>AntiDetect</AssemblyName>
     <RootNamespace>AntiDetect.App</RootNamespace>
+    <ApplicationIcon>..\..\brand\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

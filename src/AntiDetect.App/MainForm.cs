@@ -57,6 +57,14 @@ public sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = ColorTranslator.FromHtml(_brandService.Current.BgPrimary);
 
+        try
+        {
+            var icoPath = Path.Combine(_brandService.BrandDirectory, "app.ico");
+            if (File.Exists(icoPath))
+                Icon = new Icon(icoPath);
+        }
+        catch { }
+
         ApplyDarkTitleBar();
 
         _webView = new WebView2

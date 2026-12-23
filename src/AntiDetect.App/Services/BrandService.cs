@@ -58,18 +58,18 @@ public sealed class BrandService
 
     private string LoadLogoDataUri()
     {
-        var svgPath = Path.Combine(BrandDirectory, "logo.svg");
-        if (File.Exists(svgPath))
-        {
-            var bytes = File.ReadAllBytes(svgPath);
-            return "data:image/svg+xml;base64," + Convert.ToBase64String(bytes);
-        }
-
         var pngPath = Path.Combine(BrandDirectory, "logo.png");
         if (File.Exists(pngPath))
         {
             var bytes = File.ReadAllBytes(pngPath);
             return "data:image/png;base64," + Convert.ToBase64String(bytes);
+        }
+
+        var svgPath = Path.Combine(BrandDirectory, "logo.svg");
+        if (File.Exists(svgPath))
+        {
+            var bytes = File.ReadAllBytes(svgPath);
+            return "data:image/svg+xml;base64," + Convert.ToBase64String(bytes);
         }
 
         return "";
