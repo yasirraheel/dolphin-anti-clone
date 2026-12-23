@@ -2,11 +2,11 @@
     "appSha256":  "",
     "engineVersion":  "148.0.7778.215",
     "appVersion":  "1.0.0",
-    "releaseNotes":  "Keep account DP visible; replace Google Flow credits with user credits; hide Manage subscription, Sign out of all accounts, Upgrade \u0026 Switch account",
-    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-9.zip",
+    "releaseNotes":  "Hook Flow arrow_forward generate button \u0026 Enter key for atomic credit deduction",
+    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-10.zip",
     "engineSha256":  "",
-    "rulesVersion":  "9",
+    "rulesVersion":  "10",
     "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.0.zip",
     "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "BB2A723B0AE1C3E3507CEEF3D9966B01B18F6387E9FE2C734DB1D2CCB2E3FDF3"
+    "rulesSha256":  "303ED063C0599B422D27673070B5E0521A058C8C411BAB9C63C98DA7A04B911B"
 }

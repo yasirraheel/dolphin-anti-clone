@@ -251,37 +251,71 @@
     return "Project " + (maxNum + 1);
   }
 
+  function isArrowForwardButton(el) {
+    if (!el || el.disabled || el.closest("#" + FLOW_PANEL_ID) || el.closest("#__ad_modal_host__")) return false;
+    const raw = (el.textContent || "").trim();
+    if (raw === "arrow_forward") return true;
+    const icons = el.querySelectorAll?.("i, span, mat-icon") || [];
+    for (const ic of icons) {
+      if (String(ic.textContent || "").trim() === "arrow_forward") return true;
+    }
+    return false;
+  }
+
   function isGenerationControl(el) {
-    if (!el || el.disabled || el.closest("#" + FLOW_PANEL_ID)) return false;
+    if (!el || el.disabled || el.closest("#" + FLOW_PANEL_ID) || el.closest("#__ad_modal_host__")) return false;
+    if (isArrowForwardButton(el)) return true;
     const wording = `${textOf(el)} ${el.getAttribute("data-testid") || ""}`;
-    if (/project|folder|account|settings|login|logout|sign\s*out/i.test(wording)) return false;
-    return /\bgenerate\b|create\s+(?:video|flow)|make\s+video|render\s+video/i.test(wording);
+    if (/project|folder|account|settings|login|logout|sign\s*out|download|upgrade|subscription/i.test(wording)) return false;
+    return /\bgenerate\b|create\s+(?:video|flow)|make\s+video|render\s+video|submit\s+(?:prompt|generation)|send\s+prompt/i.test(wording);
+  }
+
+  async function reserveCreditForGeneration(ctrl) {
+    try {
+      const res = await apiFetch("/api/credits/reserve", {
+        method: "POST",
+        body: JSON.stringify({ refKey: `${Date.now()}-${Math.random().toString(36).slice(2)}` })
+      });
+      pendingReservationId = res.reservationId || null;
+      creditState.credits = res.credits;
+      creditState.unlimited = !!res.unlimited;
+      creditState.generationCost = res.generationCost ?? creditState.generationCost;
+      applyFlowAccountMenuManipulation();
+      showNoticeToast(formatCreditsLabel() + " (deducted)", false);
+      if (ctrl) {
+        replayingClick = true;
+        try { ctrl.click(); } finally { replayingClick = false; }
+      }
+      setTimeout(() => { pendingReservationId = null; }, 15000);
+      return true;
+    } catch (err) {
+      showNoticeToast(err.message || "Insufficient credits!", true);
+      return false;
+    }
   }
 
   function installGenerationCreditGuard() {
     if (!FLOW_HOST || window.__adCreditGuardInstalled) return;
     window.__adCreditGuardInstalled = true;
-    document.addEventListener("click", async (ev) => {
-      if (replayingClick || !API || !TOKEN) return;
+
+    document.addEventListener("click", (ev) => {
+      if (replayingClick || !API || !TOKEN || !ev.isTrusted) return;
       const ctrl = ev.target?.closest?.('button,a,[role="button"]');
       if (!isGenerationControl(ctrl)) return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      try {
-        const res = await apiFetch("/api/credits/reserve", {
-          method: "POST",
-          body: JSON.stringify({ refKey: `${Date.now()}-${Math.random().toString(36).slice(2)}` })
-        });
-        pendingReservationId = res.reservationId || null;
-        creditState.credits = res.credits;
-        creditState.unlimited = !!res.unlimited;
-        showNoticeToast(formatCreditsLabel() + " (reserved)", false);
-        replayingClick = true;
-        try { ctrl.click(); } finally { replayingClick = false; }
-        setTimeout(() => { pendingReservationId = null; }, 15000);
-      } catch (err) {
-        showNoticeToast(err.message || "Insufficient credits!", true);
-      }
+      reserveCreditForGeneration(ctrl);
+    }, true);
+
+    // Also catch pressing Enter inside the Flow prompt composer (without Shift)
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" || ev.shiftKey || !ev.isTrusted || !API || !TOKEN) return;
+      const t = ev.target;
+      if (!t || !(t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      const hasArrow = Array.from(document.querySelectorAll("i, span, mat-icon, button"))
+        .some((el) => String(el.textContent || "").trim() === "arrow_forward");
+      if (!hasArrow) return;
+      reserveCreditForGeneration(null);
     }, true);
   }
 
