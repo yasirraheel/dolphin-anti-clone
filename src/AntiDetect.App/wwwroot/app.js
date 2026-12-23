@@ -76,8 +76,11 @@
         const banner = $("progressBanner");
         banner.style.display = "flex";
         $("progressText").textContent = status || "Working...";
-        $("progressPct").textContent = `${percent || 0}%`;
-        $("progressFill").style.width = `${percent || 0}%`;
+        $("btnRetryDownload").style.display = "none";
+        if (typeof percent === "number" && percent >= 0) {
+          $("progressPct").textContent = `${percent}%`;
+          $("progressFill").style.width = `${percent}%`;
+        }
         if (percent >= 100) {
           setTimeout(() => { banner.style.display = "none"; }, 2200);
         }
@@ -830,8 +833,10 @@
 
   $("btnCheckUpdates").addEventListener("click", () => runUpdateCheck(false));
 
-  $("btnUpdateNow").addEventListener("click", async () => {
+  async function triggerUpdateNow() {
     if (!pendingUpdate) return;
+    $("btnRetryDownload").style.display = "none";
+    $("btnUpdateNow").disabled = true;
     try {
       if (pendingUpdate.hasEngineUpdate) {
         const engRes = await callHost("downloadEngine");
@@ -847,9 +852,17 @@
         $("updateBanner").style.display = "none";
       }
     } catch (err) {
+      $("progressBanner").style.display = "flex";
+      $("progressText").textContent = err.message;
+      $("btnRetryDownload").style.display = "inline-flex";
       toast(err.message, "error");
+    } finally {
+      $("btnUpdateNow").disabled = false;
     }
-  });
+  }
+
+  $("btnUpdateNow").addEventListener("click", triggerUpdateNow);
+  $("btnRetryDownload").addEventListener("click", triggerUpdateNow);
 
   async function init() {
     try {

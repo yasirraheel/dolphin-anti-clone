@@ -237,34 +237,98 @@ del /Q ""{zipPath}"" >nul 2>&1
     private async Task DownloadWithProgressAsync(string layer, string url, string destPath, CancellationToken ct)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-        using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-        resp.EnsureSuccessStatusCode();
+        var partPath = destPath + ".part";
+        const int maxRetries = 5;
+        var stallTimeout = TimeSpan.FromSeconds(12);
 
-        var total = resp.Content.Headers.ContentLength ?? -1L;
-        await using var src = await resp.Content.ReadAsStreamAsync(ct);
-        await using var dst = File.Create(destPath);
-
-        var buffer = new byte[81920];
-        long read = 0;
-        int n;
-        int lastPct = -1;
-
-        while ((n = await src.ReadAsync(buffer, ct)) > 0)
+        for (int attempt = 1; attempt <= maxRetries; attempt++)
         {
-            await dst.WriteAsync(buffer.AsMemory(0, n), ct);
-            read += n;
-            if (total > 0)
+            long existingBytes = File.Exists(partPath) ? new FileInfo(partPath).Length : 0L;
+
+            try
             {
-                var pct = (int)Math.Min(90, (read * 90) / total);
-                if (pct != lastPct)
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                if (existingBytes > 0)
+                    req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(existingBytes, null);
+
+                using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                headerCts.CancelAfter(stallTimeout);
+                using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, headerCts.Token);
+
+                // 416 means already completely downloaded
+                if (resp.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable && existingBytes > 0)
                 {
-                    lastPct = pct;
-                    var mbRead = read / (1024d * 1024d);
-                    var mbTotal = total / (1024d * 1024d);
-                    ProgressChanged?.Invoke(layer, pct, $"Downloading {layer}... {mbRead:F1} / {mbTotal:F1} MB");
+                    if (File.Exists(destPath)) File.Delete(destPath);
+                    File.Move(partPath, destPath);
+                    return;
                 }
+
+                resp.EnsureSuccessStatusCode();
+
+                bool isResumed = resp.StatusCode == System.Net.HttpStatusCode.PartialContent && existingBytes > 0;
+                if (!isResumed)
+                    existingBytes = 0;
+
+                long total = -1L;
+                if (resp.Content.Headers.ContentRange?.Length is long crLen)
+                    total = crLen;
+                else if (resp.Content.Headers.ContentLength is long clLen)
+                    total = existingBytes + clLen;
+
+                await using var src = await resp.Content.ReadAsStreamAsync(ct);
+                await using (var dst = new FileStream(
+                    partPath,
+                    isResumed ? FileMode.Append : FileMode.Create,
+                    FileAccess.Write,
+                    FileShare.None))
+                {
+                    var buffer = new byte[81920];
+                    long read = existingBytes;
+                    int lastPct = -1;
+
+                    while (true)
+                    {
+                        using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        readCts.CancelAfter(stallTimeout);
+                        int n = await src.ReadAsync(buffer.AsMemory(0, buffer.Length), readCts.Token);
+                        if (n == 0) break;
+
+                        await dst.WriteAsync(buffer.AsMemory(0, n), ct);
+                        read += n;
+
+                        if (total > 0)
+                        {
+                            var pct = (int)Math.Min(90, (read * 90) / total);
+                            if (pct != lastPct)
+                            {
+                                lastPct = pct;
+                                var mbRead = read / (1024d * 1024d);
+                                var mbTotal = total / (1024d * 1024d);
+                                ProgressChanged?.Invoke(layer, pct, $"Downloading {layer}... {mbRead:F1} / {mbTotal:F1} MB");
+                            }
+                        }
+                    }
+                }
+
+                if (File.Exists(destPath)) File.Delete(destPath);
+                File.Move(partPath, destPath);
+                return;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && attempt < maxRetries)
+            {
+                long saved = File.Exists(partPath) ? new FileInfo(partPath).Length : 0L;
+                var savedMb = saved / (1024d * 1024d);
+                ProgressChanged?.Invoke(
+                    layer,
+                    -1,
+                    $"Connection lost ({ex.GetType().Name}). Resuming from {savedMb:F1} MB... (retry {attempt}/{maxRetries})");
+                await Task.Delay(TimeSpan.FromSeconds(2 * attempt), ct);
             }
         }
+
+        long finalBytes = File.Exists(partPath) ? new FileInfo(partPath).Length : 0L;
+        var finalMb = finalBytes / (1024d * 1024d);
+        throw new IOException($"Download paused at {finalMb:F1} MB after {maxRetries} retries. Click Resume / Update Now to continue.");
     }
 
     private static void VerifySha256(string filePath, string expectedHex)
