@@ -94,6 +94,7 @@ public sealed class CdpInjectorService
     {
         Log($"StartWatching profile={profileId} port={debugPort}");
         var configuredTargets = new ConcurrentDictionary<string, bool>();
+        var startedAt = DateTime.UtcNow;
 
         while (!ct.IsCancellationRequested)
         {
@@ -146,7 +147,8 @@ public sealed class CdpInjectorService
                 Log($"Loop wait: {ex.Message}");
             }
 
-            try { await Task.Delay(1500, ct); } catch { break; }
+            var delayMs = (DateTime.UtcNow - startedAt).TotalSeconds < 12 ? 200 : 1000;
+            try { await Task.Delay(delayMs, ct); } catch { break; }
         }
         Log($"StopWatching profile={profileId}");
     }

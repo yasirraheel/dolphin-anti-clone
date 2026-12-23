@@ -1,6 +1,8 @@
 (function (RULES_CONFIG, BRAND_NAME, USER_CTX) {
   if (!RULES_CONFIG || RULES_CONFIG.enabled === false) return;
-  const VER = String(RULES_CONFIG.version || "4");
+  const VER = String(RULES_CONFIG.version || "8");
+  const curHost = String(location.hostname || "").toLowerCase();
+  if (!curHost) return; // Don't lock on about:blank before real navigation commits
   if (window.__AD_INJECTED_VER__ === VER) return;
   window.__AD_INJECTED_VER__ = VER;
 
@@ -735,12 +737,16 @@
   }
 
   applyAll();
+  setTimeout(applyAll, 150);
+  setTimeout(applyAll, 400);
+  setTimeout(applyAll, 900);
 
   const observer = new MutationObserver(scheduleApply);
   if (document.documentElement) {
     observer.observe(document.documentElement, { childList: true, subtree: true });
   }
   document.addEventListener("DOMContentLoaded", scheduleApply);
+  window.addEventListener("load", scheduleApply);
   window.addEventListener("popstate", scheduleApply);
-  setInterval(applyAll, 1500);
+  setInterval(applyAll, 1000);
 })
