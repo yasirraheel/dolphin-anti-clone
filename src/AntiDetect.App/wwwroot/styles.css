@@ -25,8 +25,8 @@ html, body {
   background: var(--bg-primary);
   color: var(--text-main);
   font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-  font-size: 12.5px;
-  line-height: 1.4;
+  font-size: 14.5px;
+  line-height: 1.48;
   overflow: hidden;
   user-select: none;
   -webkit-font-smoothing: antialiased;
@@ -34,7 +34,7 @@ html, body {
 
 input, select, textarea, button {
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--text-main);
 }
 
@@ -52,7 +52,7 @@ input, select, textarea, button {
 
 /* Compact Enterprise Sidebar (Dolphin Anty rail) */
 .sidebar {
-  width: 212px;
+  width: 244px;
   background: var(--bg-secondary);
   border-right: 1px solid var(--border);
   display: flex;
@@ -63,48 +63,48 @@ input, select, textarea, button {
 .brand-header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 52px;
-  padding: 0 14px;
+  gap: 12px;
+  height: 62px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--border);
 }
 
 .brand-logo {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   background: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 13px;
   overflow: hidden;
   flex-shrink: 0;
 }
 .brand-logo img { width: 100%; height: 100%; object-fit: cover; }
 
 .brand-meta { min-width: 0; display: flex; flex-direction: column; }
-.brand-name-row { display: flex; align-items: center; gap: 6px; }
+.brand-name-row { display: flex; align-items: center; gap: 7px; }
 .brand-name {
-  font-weight: 600;
-  font-size: 13.5px;
+  font-weight: 700;
+  font-size: 15.5px;
   color: #fff;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .plan-badge {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
-  padding: 1px 4px;
-  border-radius: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
   background: #282c34;
   border: 1px solid #3a3f4a;
   color: var(--text-muted);
   letter-spacing: 0.4px;
 }
-.brand-version { font-size: 10.5px; color: var(--text-dim); }
+.brand-version { font-size: 12px; color: var(--text-dim); }
 
 .nav-list {
   flex: 1;
@@ -119,10 +119,10 @@ input, select, textarea, button {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 11px;
   width: 100%;
-  height: 34px;
-  padding: 0 10px;
+  height: 41px;
+  padding: 0 12px;
   border-radius: var(--radius);
   border: none;
   background: transparent;
@@ -130,9 +130,10 @@ input, select, textarea, button {
   cursor: pointer;
   transition: background 0.1s, color 0.1s;
   text-align: left;
+  font-size: 14px;
   font-weight: 500;
 }
-.nav-item svg { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.8; }
+.nav-item svg { width: 18px; height: 18px; flex-shrink: 0; opacity: 0.85; }
 .nav-item:hover { background: var(--bg-surface); color: var(--text-main); }
 .nav-item.active {
   background: #252830;
@@ -169,13 +170,13 @@ input, select, textarea, button {
 .engine-pill {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 9px;
+  gap: 8px;
+  height: 36px;
+  padding: 0 11px;
   border-radius: var(--radius);
   background: var(--bg-primary);
   border: 1px solid var(--border);
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 .engine-pill .dot {
@@ -191,15 +192,15 @@ input, select, textarea, button {
 .sidebar-action {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 30px;
+  gap: 8px;
+  height: 36px;
   background: transparent;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 0 9px;
+  padding: 0 11px;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: 13px;
 }
 .sidebar-action svg { width: 13px; height: 13px; }
 .sidebar-action:hover { background: var(--bg-surface); color: var(--text-main); border-color: #3a3f4a; }
@@ -266,15 +267,15 @@ input, select, textarea, button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 52px;
-  padding: 0 16px;
+  height: 62px;
+  padding: 0 20px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-secondary);
-  gap: 10px;
+  gap: 12px;
   flex-shrink: 0;
 }
-.topbar h1 { font-size: 15px; font-weight: 600; color: #fff; margin-right: 6px; }
-.topbar-left, .topbar-right { display: flex; align-items: center; gap: 8px; }
+.topbar h1 { font-size: 19px; font-weight: 600; color: #fff; margin-right: 8px; }
+.topbar-left, .topbar-right { display: flex; align-items: center; gap: 10px; }
 
 .search-box {
   position: relative;
@@ -296,19 +297,21 @@ input[type="number"],
 input[type="password"],
 select,
 textarea {
-  height: 31px;
+  height: 38px;
   background: var(--bg-primary);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 0 10px;
+  padding: 0 12px;
   outline: none;
   color: var(--text-main);
+  font-size: 14px;
   transition: border-color 0.12s;
 }
 textarea {
   height: auto;
-  padding: 7px 10px;
+  padding: 9px 12px;
   resize: vertical;
+  line-height: 1.45;
 }
 select {
   padding-right: 26px;
@@ -347,19 +350,19 @@ input[type="checkbox"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  height: 31px;
-  padding: 0 12px;
+  gap: 6px;
+  height: 38px;
+  padding: 0 15px;
   border-radius: var(--radius);
   border: 1px solid transparent;
-  font-weight: 500;
-  font-size: 12.5px;
+  font-weight: 600;
+  font-size: 13.5px;
   cursor: pointer;
   transition: background 0.1s, border-color 0.1s, color 0.1s;
   white-space: nowrap;
 }
-.btn svg { width: 14px; height: 14px; }
-.btn-sm { height: 26px; padding: 0 9px; font-size: 11.5px; }
+.btn svg { width: 16px; height: 16px; }
+.btn-sm { height: 32px; padding: 0 12px; font-size: 12.5px; }
 .btn-primary { background: var(--accent); color: #fff; }
 .btn-primary:hover { background: var(--accent-hover); }
 .btn-outline { background: transparent; border-color: var(--border); color: var(--text-main); }
@@ -425,11 +428,11 @@ input[type="checkbox"] {
   top: 0;
   z-index: 5;
   text-align: left;
-  height: 34px;
-  padding: 0 12px;
+  height: 40px;
+  padding: 0 14px;
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border);
-  font-size: 10.5px;
+  font-size: 11.5px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--text-dim);
@@ -443,9 +446,10 @@ input[type="checkbox"] {
 }
 .data-table tbody tr:hover { background: var(--bg-secondary); }
 .data-table td {
-  height: 46px;
-  padding: 0 12px;
+  height: 58px;
+  padding: 0 14px;
   vertical-align: middle;
+  font-size: 14px;
 }
 
 .col-check { width: 38px; text-align: center; }
@@ -472,15 +476,15 @@ input[type="checkbox"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-width: 72px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 5px;
+  gap: 7px;
+  min-width: 86px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 6px;
   border: 1px solid #2b6f47;
   background: #172b1f;
   color: #4ade80;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s, color 0.12s;
@@ -511,9 +515,9 @@ input[type="checkbox"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 5px;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
@@ -547,8 +551,8 @@ input[type="checkbox"] {
   color: var(--text-muted);
   letter-spacing: 0.3px;
 }
-.profile-title { font-weight: 600; color: #fff; font-size: 12.5px; }
-.profile-sub { font-size: 11px; color: var(--text-dim); }
+.profile-title { font-weight: 600; color: #fff; font-size: 14.5px; }
+.profile-sub { font-size: 12px; color: var(--text-dim); }
 
 .status-pill {
   display: inline-flex;
@@ -629,8 +633,8 @@ input[type="checkbox"] {
 .form-grid label, .panel-card label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 11.5px;
+  gap: 5px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 .span-2 { grid-column: span 2; }
@@ -684,7 +688,7 @@ input[type="checkbox"] {
 #proxyModal { justify-content: center; align-items: center; }
 
 .drawer {
-  width: 480px;
+  width: 560px;
   max-width: 95vw;
   height: 100%;
   background: var(--bg-secondary);
@@ -755,20 +759,20 @@ input[type="checkbox"] {
   padding: 20px;
 }
 .gate-card {
-  width: 390px;
+  width: 440px;
   max-width: 95vw;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 26px 24px;
+  border-radius: 10px;
+  padding: 32px 28px;
   display: flex;
   flex-direction: column;
 }
 .gate-card label {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: 13.5px;
   color: var(--text-muted);
 }
 .gate-brand {
