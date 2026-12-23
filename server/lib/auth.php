@@ -50,7 +50,7 @@ function require_auth(): array
 
     $hash = hash('sha256', $token);
     $stmt = db()->prepare(
-        'SELECT u.id, u.email, u.display_name, u.totp_enabled, u.totp_secret, u.role
+        'SELECT u.id, u.email, u.display_name, u.totp_enabled, u.totp_secret, u.role, u.credits, u.generation_cost
          FROM auth_sessions s
          JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = ? AND s.expires_at > NOW()
@@ -73,6 +73,8 @@ function format_user(array $u): array
         'displayName' => $u['display_name'] ?? '',
         'totpEnabled' => (bool)$u['totp_enabled'],
         'role' => $u['role'] ?? 'user',
+        'credits' => isset($u['credits']) ? (int)$u['credits'] : 100,
+        'generationCost' => isset($u['generation_cost']) ? (int)$u['generation_cost'] : 10,
     ];
 }
 

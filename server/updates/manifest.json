@@ -2,11 +2,11 @@
     "appSha256":  "",
     "engineVersion":  "148.0.7778.215",
     "appVersion":  "1.0.0",
-    "releaseNotes":  "Google Flow isolation + proven privacy DOM rules (Sign-Out lock, credit banner, sign-in help dismiss)",
-    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-3.zip",
+    "releaseNotes":  "Per-user Credits system + Flow project isolation",
+    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-4.zip",
     "engineSha256":  "",
-    "rulesVersion":  "3",
+    "rulesVersion":  "4",
     "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.0.zip",
     "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "3FDD946AB599626D7AA9345A3C020AF8FB3F2DC2EBB092B975AA135BC2EE168B"
+    "rulesSha256":  "C42349C66C029D8D3A8C01E7634471F83DB021916F5140F4C6E5AA03E575D409"
 }

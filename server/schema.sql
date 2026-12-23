@@ -9,8 +9,22 @@ CREATE TABLE IF NOT EXISTS users (
     totp_secret VARCHAR(64) NULL,
     totp_enabled TINYINT(1) NOT NULL DEFAULT 0,
     role ENUM('admin', 'user') NOT NULL DEFAULT 'user',
+    credits INT NOT NULL DEFAULT 100,
+    generation_cost INT NOT NULL DEFAULT 10,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS credit_logs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    amount INT NOT NULL,
+    reason VARCHAR(64) NOT NULL,
+    ref_key VARCHAR(120) NULL,
+    status ENUM('reserved', 'committed', 'refunded', 'adjusted') NOT NULL DEFAULT 'reserved',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_cl_user (user_id),
+    CONSTRAINT fk_cl_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS global_policies (

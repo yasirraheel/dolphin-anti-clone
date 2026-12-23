@@ -249,7 +249,7 @@ try {
     // Admin: List Users (includes assignedProfileIds)
     if ($method === 'GET' && $route === 'admin/users') {
         require_admin();
-        $rows = db()->query('SELECT id, email, display_name, role, totp_enabled, created_at FROM users ORDER BY id ASC')->fetchAll();
+        $rows = db()->query('SELECT id, email, display_name, role, totp_enabled, credits, generation_cost, created_at FROM users ORDER BY id ASC')->fetchAll();
         $assignRows = db()->query('SELECT user_id, profile_id FROM user_profiles')->fetchAll();
         $assignMap = [];
         foreach ($assignRows as $ar) {
@@ -261,6 +261,8 @@ try {
             'displayName' => $u['display_name'] ?? '',
             'role' => $u['role'] ?? 'user',
             'totpEnabled' => (bool)$u['totp_enabled'],
+            'credits' => (int)($u['credits'] ?? 0),
+            'generationCost' => (int)($u['generation_cost'] ?? 10),
             'assignedProfileIds' => array_values(array_unique($assignMap[(int)$u['id']] ?? [])),
             'createdAt' => gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$u['created_at']) ?: time()),
         ], $rows);
@@ -275,6 +277,8 @@ try {
         $password = (string)($body['password'] ?? '');
         $name = trim((string)($body['displayName'] ?? ''));
         $role = ($body['role'] ?? 'user') === 'admin' ? 'admin' : 'user';
+        $credits = isset($body['credits']) ? (int)$body['credits'] : ($role === 'admin' ? -1 : 100);
+        $genCost = isset($body['generationCost']) ? max(0, (int)$body['generationCost']) : 10;
         $assignedIds = array_values(array_filter(array_map('strval', (array)($body['assignedProfileIds'] ?? []))));
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -291,8 +295,8 @@ try {
         }
 
         $hash = password_hash($password, PASSWORD_DEFAULT);
-        $stmt = db()->prepare('INSERT INTO users (email, password_hash, display_name, role) VALUES (?, ?, ?, ?)');
-        $stmt->execute([$email, $hash, mb_substr($name, 0, 120), $role]);
+        $stmt = db()->prepare('INSERT INTO users (email, password_hash, display_name, role, credits, generation_cost) VALUES (?, ?, ?, ?, ?, ?)');
+        $stmt->execute([$email, $hash, mb_substr($name, 0, 120), $role, $credits, $genCost]);
         $newId = (int)db()->lastInsertId();
 
         if ($assignedIds) {
@@ -301,7 +305,100 @@ try {
                 $ins->execute([$newId, $pid]);
             }
         }
-        json_response(['ok' => true, 'user' => ['id' => $newId, 'email' => $email, 'displayName' => $name, 'role' => $role, 'assignedProfileIds' => $assignedIds]], 201);
+        json_response(['ok' => true, 'user' => ['id' => $newId, 'email' => $email, 'displayName' => $name, 'role' => $role, 'credits' => $credits, 'generationCost' => $genCost, 'assignedProfileIds' => $assignedIds]], 201);
+    }
+
+    // Admin: Update user's credit balance & generation cost
+    if ($method === 'POST' && preg_match('#^admin/users/(\d+)/credits$#', $route, $m)) {
+        require_admin();
+        $targetUserId = (int)$m[1];
+        $body = json_input();
+        $credits = (int)($body['credits'] ?? 0);
+        $genCost = max(0, (int)($body['generationCost'] ?? 10));
+        db()->prepare('UPDATE users SET credits = ?, generation_cost = ? WHERE id = ?')
+            ->execute([$credits, $genCost, $targetUserId]);
+        db()->prepare('INSERT INTO credit_logs (user_id, amount, reason, status) VALUES (?, ?, ?, ?)')
+            ->execute([$targetUserId, $credits, 'admin_set', 'adjusted']);
+        json_response(['ok' => true, 'userId' => $targetUserId, 'credits' => $credits, 'generationCost' => $genCost]);
+    }
+
+    // Credits: Get current user's balance
+    if ($method === 'GET' && $route === 'credits') {
+        $user = require_auth();
+        $credits = (int)($user['credits'] ?? 0);
+        json_response([
+            'credits' => $credits,
+            'generationCost' => (int)($user['generation_cost'] ?? 10),
+            'unlimited' => $credits === -1 || ($user['role'] ?? 'user') === 'admin',
+        ]);
+    }
+
+    // Credits: Reserve before generation (atomic!)
+    if ($method === 'POST' && $route === 'credits/reserve') {
+        $user = require_auth();
+        $userId = (int)$user['id'];
+        $body = json_input();
+        $refKey = trim((string)($body['refKey'] ?? ''));
+        $cost = max(0, (int)($user['generation_cost'] ?? 10));
+        $unlimited = ((int)($user['credits'] ?? 0) === -1) || (($user['role'] ?? 'user') === 'admin');
+
+        if ($unlimited || $cost === 0) {
+            db()->prepare('INSERT INTO credit_logs (user_id, amount, reason, ref_key, status) VALUES (?, 0, ?, ?, ?)')
+                ->execute([$userId, 'generation_unlimited', $refKey, 'committed']);
+            json_response([
+                'ok' => true,
+                'reservationId' => (int)db()->lastInsertId(),
+                'credits' => (int)($user['credits'] ?? -1),
+                'generationCost' => $cost,
+                'unlimited' => true,
+            ]);
+        }
+
+        $upd = db()->prepare('UPDATE users SET credits = credits - ? WHERE id = ? AND credits >= ?');
+        $upd->execute([$cost, $userId, $cost]);
+        if ($upd->rowCount() === 0) {
+            json_response(['error' => 'Insufficient credits. Please contact your administrator to add credits.'], 402);
+        }
+
+        db()->prepare('INSERT INTO credit_logs (user_id, amount, reason, ref_key, status) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$userId, -$cost, 'flow_generation', $refKey, 'reserved']);
+        $resId = (int)db()->lastInsertId();
+        $newBal = (int)db()->query("SELECT credits FROM users WHERE id = {$userId}")->fetchColumn();
+
+        json_response([
+            'ok' => true,
+            'reservationId' => $resId,
+            'credits' => $newBal,
+            'generationCost' => $cost,
+            'unlimited' => false,
+        ]);
+    }
+
+    // Credits: Refund a failed generation
+    if ($method === 'POST' && $route === 'credits/refund') {
+        $user = require_auth();
+        $userId = (int)$user['id'];
+        $body = json_input();
+        $resId = (int)($body['reservationId'] ?? 0);
+        if ($resId <= 0) {
+            json_response(['error' => 'reservationId is required.'], 400);
+        }
+
+        $stmt = db()->prepare('SELECT * FROM credit_logs WHERE id = ? AND user_id = ? AND status = "reserved" LIMIT 1');
+        $stmt->execute([$resId, $userId]);
+        $log = $stmt->fetch();
+        if (!$log) {
+            json_response(['ok' => false, 'message' => 'Nothing to refund.']);
+        }
+
+        $refundAmt = abs((int)$log['amount']);
+        if ($refundAmt > 0) {
+            db()->prepare('UPDATE users SET credits = credits + ? WHERE id = ? AND credits >= 0')
+                ->execute([$refundAmt, $userId]);
+        }
+        db()->prepare('UPDATE credit_logs SET status = "refunded" WHERE id = ?')->execute([$resId]);
+        $newBal = (int)db()->query("SELECT credits FROM users WHERE id = {$userId}")->fetchColumn();
+        json_response(['ok' => true, 'credits' => $newBal, 'refunded' => $refundAmt]);
     }
 
     // Admin: Update assigned profiles for an existing user

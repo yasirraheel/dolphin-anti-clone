@@ -536,12 +536,21 @@
               <span><strong style="color:#fff;">${escapeHtml(u.email)}</strong> ${u.displayName ? "(" + escapeHtml(u.displayName) + ")" : ""}</span>
               <span class="tag-chip">${escapeHtml((u.role || "user").toUpperCase())}</span>
             </div>
+            ${!isUserAdmin ? `
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
+                <span class="muted" style="font-size:12px;">Credits:</span>
+                <input type="number" class="u-credits-input" data-uid="${u.id}" value="${u.credits ?? 0}" style="width:90px;height:32px;" />
+                <span class="muted" style="font-size:12px;">Cost:</span>
+                <input type="number" class="u-cost-input" data-uid="${u.id}" value="${u.generationCost ?? 10}" min="0" style="width:70px;height:32px;" />
+                <button class="btn btn-sm btn-outline" data-save-credits="${u.id}">Save Credits</button>
+              </div>
+            ` : ""}
             ${!isUserAdmin && state.profiles.length ? `
               <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px;">
                 ${profChecks}
                 <button class="btn btn-sm btn-outline" data-save-assign="${u.id}">Save Access</button>
               </div>
-            ` : isUserAdmin ? '<div class="muted" style="margin-top:4px;font-size:11px;">Full access to all profiles & policies</div>' : ""}
+            ` : isUserAdmin ? '<div class="muted" style="margin-top:4px;font-size:11px;">Full access to all profiles, policies & unlimited credits</div>' : ""}
           </div>
         `;
       }).join("") || "No users yet.";
@@ -551,6 +560,17 @@
   }
 
   $("adminUsersList").addEventListener("click", async (e) => {
+    const crBtn = e.target.closest("button[data-save-credits]");
+    if (crBtn) {
+      const userId = Number(crBtn.dataset.saveCredits);
+      const credits = Number(document.querySelector(`.u-credits-input[data-uid="${userId}"]`).value);
+      const generationCost = Number(document.querySelector(`.u-cost-input[data-uid="${userId}"]`).value);
+      try {
+        await callHost("adminUpdateCredits", { userId, credits, generationCost });
+        toast("User credits updated!", "success");
+      } catch (err) { toast(err.message, "error"); }
+      return;
+    }
     const btn = e.target.closest("button[data-save-assign]");
     if (!btn) return;
     const userId = Number(btn.dataset.saveAssign);
@@ -571,12 +591,14 @@
         email: $("uEmail").value.trim(),
         password: $("uPassword").value,
         role: $("uRole").value,
+        credits: Number($("uCredits").value),
+        generationCost: Number($("uGenCost").value),
         assignedProfileIds
       });
       $("uDisplayName").value = "";
       $("uEmail").value = "";
       $("uPassword").value = "";
-      toast("User created with assigned profiles!", "success");
+      toast("User created with credits & assigned profiles!", "success");
       loadAdminUsers();
     } catch (err) { toast(err.message, "error"); }
   });

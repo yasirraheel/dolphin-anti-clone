@@ -1,6 +1,6 @@
 (function (RULES_CONFIG, BRAND_NAME, USER_CTX) {
   if (!RULES_CONFIG || RULES_CONFIG.enabled === false) return;
-  const VER = String(RULES_CONFIG.version || "3");
+  const VER = String(RULES_CONFIG.version || "4");
   if (window.__AD_INJECTED_VER__ === VER) return;
   window.__AD_INJECTED_VER__ = VER;
 
@@ -16,9 +16,7 @@
   const FLOW_PANEL_ID = "__ad_flow_projects_host__";
   const controlsSelector = "a,button,[role='button'],[role='menuitem'],[role='option']";
 
-  // Proven DOM privacy selectors (Sign-Out lock, credit banner, sign-in help popup)
-  const signOutHref = /(^|\/\/)(?:[^/]+\.)?accounts\.google\.com\/(?:[^?#]*\/)?(?:SignOutOptions|Logout)(?:[/?#]|$)/i;
-  const signOutText = /^(?:sign\s*out|log\s*out|logout|abmelden|se\s*desconectar|cerrar\s*sesión|déconnexion|deconnexion|ausloggen|odjavi(?:ti|te)\s*se|ออกจากระบบ|로그아웃|退出登录|登出|تسجيل الخروج)$/iu;
+  // Sign-out locking is handled by AntiDetect desktop app (Sign Out auto-closes all browsers)
   const lowCreditsText = /\brunning\s+low\s+on\s+google\s+flow\s+credits\b/i;
   const creditsResetText = /\bcredits?\s+will\s+reset\b/i;
   const addCreditsText = /^add\s+ai\s+credits?$/i;
@@ -90,13 +88,9 @@
   function hidePrivacyElements(rootNode) {
     if (!rootNode || !rootNode.querySelectorAll) return;
 
-    // 1. Hide Sign Out / Logout controls (prevents users from logging out shared accounts)
+    // 1. Hide "Download app" button only (Sign-out is managed by AntiDetect desktop app)
     rootNode.querySelectorAll(controlsSelector).forEach((el) => {
       if (el.closest?.("#" + FLOW_PANEL_ID)) return;
-      const href = el.getAttribute("href") || "";
-      if (signOutHref.test(href) || signOutText.test(textOf(el))) {
-        el.setAttribute("data-ad-signout-hidden", "1");
-      }
       const txt = (el.textContent || "").trim().toLowerCase();
       if (txt === "download app") el.style.setProperty("display", "none", "important");
     });
@@ -151,9 +145,84 @@
   // ---- Google Flow Per-User Project Isolation ----
   let lastProjectSig = "";
   let cachedProjects = [];
+  let creditState = { credits: null, generationCost: 10, unlimited: ROLE === "admin" };
+  let pendingReservationId = null;
+  let replayingClick = false;
   let isLoadingProjects = false;
   let flowLoadedOnce = false;
   let lastPath = "";
+
+  function formatCreditsLabel() {
+    if (creditState.unlimited || creditState.credits === -1 || ROLE === "admin") return "Credits: Unlimited";
+    if (creditState.credits == null) return "Credits: ...";
+    return `Credits: ${creditState.credits}${creditState.generationCost ? " · " + creditState.generationCost + "/gen" : ""}`;
+  }
+
+  function showNoticeToast(msg, isError) {
+    const existing = document.getElementById("__ad_flow_toast__");
+    if (existing) existing.remove();
+    const t = document.createElement("div");
+    t.id = "__ad_flow_toast__";
+    t.style.cssText =
+      "position:fixed;bottom:18px;right:18px;z-index:2147483647;padding:12px 16px;" +
+      "border-radius:8px;background:#1b1c20;color:#fff;font-family:'Segoe UI',sans-serif;" +
+      `font-size:13.5px;font-weight:600;border:1px solid ${isError ? "#7f1d1d" : "#2c2f36"};` +
+      `border-left:4px solid ${isError ? "#ef4444" : "#22c55e"};box-shadow:0 8px 24px rgba(0,0,0,0.45);`;
+    t.textContent = msg;
+    (document.body || document.documentElement).appendChild(t);
+    setTimeout(() => { try { t.remove(); } catch (_) {} }, 4000);
+  }
+
+  function isGenerationControl(el) {
+    if (!el || el.disabled || el.closest("#" + FLOW_PANEL_ID)) return false;
+    const wording = `${textOf(el)} ${el.getAttribute("data-testid") || ""}`;
+    if (/project|folder|account|settings|login|logout|sign\s*out/i.test(wording)) return false;
+    return /\bgenerate\b|create\s+(?:video|flow)|make\s+video|render\s+video/i.test(wording);
+  }
+
+  function installGenerationCreditGuard() {
+    if (!FLOW_HOST || window.__adCreditGuardInstalled) return;
+    window.__adCreditGuardInstalled = true;
+    document.addEventListener("click", async (ev) => {
+      if (replayingClick || !API || !TOKEN) return;
+      const ctrl = ev.target?.closest?.('button,a,[role="button"]');
+      if (!isGenerationControl(ctrl)) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      try {
+        const res = await apiFetch("/api/credits/reserve", {
+          method: "POST",
+          body: JSON.stringify({ refKey: `${Date.now()}-${Math.random().toString(36).slice(2)}` })
+        });
+        pendingReservationId = res.reservationId || null;
+        creditState.credits = res.credits;
+        creditState.unlimited = !!res.unlimited;
+        showNoticeToast(formatCreditsLabel() + " (reserved)", false);
+        replayingClick = true;
+        try { ctrl.click(); } finally { replayingClick = false; }
+        setTimeout(() => { pendingReservationId = null; }, 15000);
+      } catch (err) {
+        showNoticeToast(err.message || "Insufficient credits!", true);
+      }
+    }, true);
+  }
+
+  async function watchGenerationFailures() {
+    if (!pendingReservationId || !API || !TOKEN) return;
+    const text = subtreeText(document.body);
+    if (/(generation|video|render).*(failed|error|could not|unable)|try again later/i.test(text)) {
+      const rid = pendingReservationId;
+      pendingReservationId = null;
+      try {
+        const res = await apiFetch("/api/credits/refund", {
+          method: "POST",
+          body: JSON.stringify({ reservationId: rid })
+        });
+        if (typeof res.credits === "number") creditState.credits = res.credits;
+        showNoticeToast("Generation failed — credits refunded!", false);
+      } catch (_) {}
+    }
+  }
 
   function isFlowHomePage() {
     if (!FLOW_HOST) return false;
@@ -298,6 +367,13 @@
     const actions = document.createElement("div");
     actions.style.cssText = "display:flex;gap:10px;align-items:center;";
 
+    const creditPill = document.createElement("span");
+    creditPill.textContent = formatCreditsLabel();
+    creditPill.style.cssText =
+      "height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:6px;" +
+      "background:#142236;border:1px solid #1f3b61;color:#93c5fd;font-size:13.5px;font-weight:600;";
+    actions.appendChild(creditPill);
+
     const refreshBtn = document.createElement("button");
     refreshBtn.textContent = "Refresh";
     refreshBtn.style.cssText =
@@ -432,8 +508,18 @@
     isLoadingProjects = true;
     renderFlowPanel(headerHeight);
     try {
-      const res = await apiFetch("/api/flow-projects");
-      cachedProjects = Array.isArray(res.projects) ? res.projects : [];
+      const [projRes, crRes] = await Promise.all([
+        apiFetch("/api/flow-projects"),
+        apiFetch("/api/credits").catch(() => null)
+      ]);
+      cachedProjects = Array.isArray(projRes.projects) ? projRes.projects : [];
+      if (crRes) {
+        creditState = {
+          credits: crRes.credits,
+          generationCost: crRes.generationCost ?? 10,
+          unlimited: !!crRes.unlimited
+        };
+      }
     } catch (_) {
       cachedProjects = [];
     } finally {
@@ -448,6 +534,8 @@
     const headerHeight = Number(cfg.headerHeight || 64);
 
     hideNativeHomeProjects();
+    installGenerationCreditGuard();
+    watchGenerationFailures();
     autoTrackCurrentProject();
 
     const curPath = location.pathname;

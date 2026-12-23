@@ -447,12 +447,24 @@ public sealed class MainForm : Form
                 var password = payload.GetProperty("password").GetString() ?? "";
                 var displayName = payload.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "";
                 var role = payload.TryGetProperty("role", out var rEl) ? rEl.GetString() ?? "user" : "user";
+                var credits = payload.TryGetProperty("credits", out var crEl) ? crEl.GetInt32() : 100;
+                var genCost = payload.TryGetProperty("generationCost", out var gcEl) ? gcEl.GetInt32() : 10;
                 var assigned = payload.TryGetProperty("assignedProfileIds", out var apEl)
                     ? apEl.Deserialize<List<string>>() ?? new List<string>()
                     : new List<string>();
-                var created = await _cloudSync.AdminCreateUserAsync(email, password, displayName, role, assigned);
+                var created = await _cloudSync.AdminCreateUserAsync(email, password, displayName, role, assigned, credits, genCost);
                 var users = await _cloudSync.AdminListUsersAsync();
                 return new { user = created, users };
+            }
+
+            case "adminUpdateCredits":
+            {
+                var userId = payload.GetProperty("userId").GetInt32();
+                var credits = payload.GetProperty("credits").GetInt32();
+                var genCost = payload.GetProperty("generationCost").GetInt32();
+                await _cloudSync.AdminUpdateCreditsAsync(userId, credits, genCost);
+                var users = await _cloudSync.AdminListUsersAsync();
+                return new { ok = true, users };
             }
 
             case "adminAssignProfiles":

@@ -126,7 +126,7 @@ public sealed class CloudSyncService
         return doc.RootElement.GetProperty("users").Clone();
     }
 
-    public async Task<JsonElement> AdminCreateUserAsync(string email, string password, string displayName, string role, List<string>? assignedProfileIds = null)
+    public async Task<JsonElement> AdminCreateUserAsync(string email, string password, string displayName, string role, List<string>? assignedProfileIds = null, int credits = 100, int generationCost = 10)
     {
         EnsureAuth();
         var res = await PostAsync(ApiBaseUrl, "/api/admin/users", new
@@ -135,10 +135,22 @@ public sealed class CloudSyncService
             password,
             displayName,
             role,
+            credits,
+            generationCost,
             assignedProfileIds = assignedProfileIds ?? new List<string>()
         }, Session!.Token);
         using var doc = JsonDocument.Parse(res);
         return doc.RootElement.GetProperty("user").Clone();
+    }
+
+    public async Task AdminUpdateCreditsAsync(int userId, int credits, int generationCost)
+    {
+        EnsureAuth();
+        await PostAsync(ApiBaseUrl, $"/api/admin/users/{userId}/credits", new
+        {
+            credits,
+            generationCost
+        }, Session!.Token);
     }
 
     public async Task AdminAssignProfilesAsync(int userId, List<string> assignedProfileIds)
