@@ -550,21 +550,20 @@
               <span><strong style="color:#fff;">${escapeHtml(u.email)}</strong> ${u.displayName ? "(" + escapeHtml(u.displayName) + ")" : ""}</span>
               <span class="tag-chip">${escapeHtml((u.role || "user").toUpperCase())}</span>
             </div>
-            ${!isUserAdmin ? `
-              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
-                <span class="muted" style="font-size:12px;">Credits:</span>
-                <input type="number" class="u-credits-input" data-uid="${u.id}" value="${u.credits ?? 0}" style="width:90px;height:32px;" />
-                <span class="muted" style="font-size:12px;">Cost:</span>
-                <input type="number" class="u-cost-input" data-uid="${u.id}" value="${u.generationCost ?? 10}" min="0" style="width:70px;height:32px;" />
-                <button class="btn btn-sm btn-outline" data-save-credits="${u.id}">Save Credits</button>
-              </div>
-            ` : ""}
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
+              <span class="muted" style="font-size:12px;">Credits:</span>
+              <input type="number" class="u-credits-input" data-uid="${u.id}" value="${u.credits ?? 0}" style="width:90px;height:32px;" />
+              <span class="muted" style="font-size:12px;">Cost:</span>
+              <input type="number" class="u-cost-input" data-uid="${u.id}" value="${u.generationCost ?? 10}" min="0" style="width:70px;height:32px;" />
+              <button class="btn btn-sm btn-outline" data-save-credits="${u.id}">Save Credits</button>
+              <span class="muted" style="font-size:11px;">(-1 = Unlimited)</span>
+            </div>
             ${!isUserAdmin && state.profiles.length ? `
               <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px;">
                 ${profChecks}
                 <button class="btn btn-sm btn-outline" data-save-assign="${u.id}">Save Access</button>
               </div>
-            ` : isUserAdmin ? '<div class="muted" style="margin-top:4px;font-size:11px;">Full access to all profiles, policies & unlimited credits</div>' : ""}
+            ` : isUserAdmin ? '<div class="muted" style="margin-top:4px;font-size:11px;">Full access to all profiles & policies</div>' : ""}
           </div>
         `;
       }).join("") || "No users yet.";
