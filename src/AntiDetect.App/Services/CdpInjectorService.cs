@@ -66,9 +66,20 @@ public sealed class CdpInjectorService
         return $"({injectFn})({rulesJson}, {brandJson});";
     }
 
+    private void Log(string msg)
+    {
+        try
+        {
+            var logPath = Path.Combine(_storage.TempDir, "cdp.log");
+            File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] {msg}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
     private async Task WatchLoopAsync(string profileId, int debugPort, CancellationToken ct)
     {
-        var injectedTargets = new ConcurrentDictionary<string, bool>();
+        Log($"StartWatching profile={profileId} port={debugPort}");
+        var configuredTargets = new ConcurrentDictionary<string, bool>();
 
         while (!ct.IsCancellationRequested)
         {
@@ -87,27 +98,31 @@ public sealed class CdpInjectorService
 
                         var wsUrl = target.TryGetProperty("webSocketDebuggerUrl", out var wEl) ? wEl.GetString() : "";
                         var id = target.TryGetProperty("id", out var iEl) ? iEl.GetString() : "";
+                        var url = target.TryGetProperty("url", out var uEl) ? uEl.GetString() : "";
                         if (string.IsNullOrWhiteSpace(wsUrl) || string.IsNullOrWhiteSpace(id)) continue;
 
-                        if (injectedTargets.ContainsKey(id)) continue;
-
-                        if (await InjectIntoTargetAsync(wsUrl, script, ct))
+                        // Re-evaluate idempotently (script guards itself with window.__AD_INJECTED_VER__)
+                        var registerNewDoc = !configuredTargets.ContainsKey(id);
+                        var ok = await InjectIntoTargetAsync(wsUrl, script, registerNewDoc, ct);
+                        if (ok && registerNewDoc)
                         {
-                            injectedTargets[id] = true;
+                            configuredTargets[id] = true;
+                            Log($"Injected target={id} url={url}");
                         }
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Browser may still be starting up or closed
+                Log($"Loop wait: {ex.Message}");
             }
 
-            try { await Task.Delay(1200, ct); } catch { break; }
+            try { await Task.Delay(1500, ct); } catch { break; }
         }
+        Log($"StopWatching profile={profileId}");
     }
 
-    private static async Task<bool> InjectIntoTargetAsync(string wsUrl, string script, CancellationToken ct)
+    private static async Task<bool> InjectIntoTargetAsync(string wsUrl, string script, bool registerNewDoc, CancellationToken ct)
     {
         using var ws = new ClientWebSocket();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -117,11 +132,12 @@ public sealed class CdpInjectorService
         {
             await ws.ConnectAsync(new Uri(wsUrl), timeout.Token);
 
-            // 1. Ensure future navigations/reloads in this tab get the script before page JS runs
-            await SendCdpAndWaitAsync(ws, 1, "Page.enable", new { }, timeout.Token);
-            await SendCdpAndWaitAsync(ws, 2, "Page.addScriptToEvaluateOnNewDocument", new { source = script }, timeout.Token);
+            if (registerNewDoc)
+            {
+                await SendCdpAndWaitAsync(ws, 1, "Page.enable", new { }, timeout.Token);
+                await SendCdpAndWaitAsync(ws, 2, "Page.addScriptToEvaluateOnNewDocument", new { source = script }, timeout.Token);
+            }
 
-            // 2. Apply immediately to the currently loaded DOM
             await SendCdpAndWaitAsync(ws, 3, "Runtime.evaluate", new { expression = script, awaitPromise = false }, timeout.Token);
 
             await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
