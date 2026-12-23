@@ -471,9 +471,9 @@ try {
         json_response(['ok' => true]);
     }
 
-    // Profile Cookies: Upload (encrypted blob — admin or assigned user)
+    // Profile Cookies: Upload (encrypted blob — ADMIN MASTER ONLY; users are pull-only!)
     if ($method === 'POST' && preg_match('#^profiles/([^/]+)/cookies$#', $route, $m)) {
-        $user = require_auth();
+        $user = require_admin();
         $body = json_input();
         $payload = (string)($body['encryptedPayload'] ?? '');
         $count = max(0, (int)($body['cookieCount'] ?? 0));
@@ -482,21 +482,11 @@ try {
             json_response(['error' => 'encryptedPayload is required.'], 400);
         }
 
-        // Resolve profile owner (central pool: admin OR assigned user)
-        if (($user['role'] ?? 'user') === 'admin') {
-            $check = db()->prepare('SELECT user_id FROM profiles WHERE id = ? LIMIT 1');
-            $check->execute([$m[1]]);
-        } else {
-            $check = db()->prepare(
-                'SELECT p.user_id FROM profiles p
-                 WHERE p.id = ? AND (p.user_id = ? OR EXISTS (SELECT 1 FROM user_profiles up WHERE up.user_id = ? AND up.profile_id = p.id))
-                 LIMIT 1'
-            );
-            $check->execute([$m[1], (int)$user['id'], (int)$user['id']]);
-        }
+        $check = db()->prepare('SELECT user_id FROM profiles WHERE id = ? ORDER BY user_id ASC LIMIT 1');
+        $check->execute([$m[1]]);
         $owner = $check->fetch();
         if (!$owner) {
-            json_response(['error' => 'Profile not found or not assigned to you.'], 404);
+            json_response(['error' => 'Profile not found.'], 404);
         }
 
         $stmt = db()->prepare(

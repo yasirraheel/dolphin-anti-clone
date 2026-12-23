@@ -293,21 +293,19 @@ public sealed class MainForm : Form
             {
                 var id = payload.GetProperty("id").GetString() ?? "";
                 int syncedCookies = 0;
-                if (_cloudSync.IsAuthenticated && _launcher.IsRunning(id))
+                // Only Admin uploads Master Cookies to server; Users are Pull-Only to prevent accidental logout overwrite
+                if (_cloudSync.IsAuthenticated && _cloudSync.IsAdmin && _launcher.IsRunning(id))
                 {
                     var profile = _storage.LoadProfiles().FirstOrDefault(p => p.Id == id);
                     if (profile != null && profile.DebugPort > 0)
                     {
-                        PostEvent("syncStatus", new { profileId = id, state = "syncing", message = $"Syncing \"{profile.Name}\" cookies to server..." });
+                        PostEvent("syncStatus", new { profileId = id, state = "syncing", message = $"Syncing \"{profile.Name}\" master cookies to server..." });
                         try
                         {
-                            if (_cloudSync.IsAdmin)
-                            {
-                                await _cloudSync.PushProfileAsync(profile);
-                            }
+                            await _cloudSync.PushProfileAsync(profile);
                             var cookiesJson = await _cdpInjector.ExportCookiesAsync(profile.DebugPort);
                             syncedCookies = await _cloudSync.UploadCookiesEncryptedAsync(id, cookiesJson);
-                            PostEvent("syncStatus", new { profileId = id, state = "done", message = $"Synced {syncedCookies} cookies for \"{profile.Name}\" to server!" });
+                            PostEvent("syncStatus", new { profileId = id, state = "done", message = $"Synced {syncedCookies} master cookies for \"{profile.Name}\" to server!" });
                         }
                         catch (Exception ex)
                         {
