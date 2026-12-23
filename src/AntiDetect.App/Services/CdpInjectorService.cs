@@ -11,12 +11,14 @@ public sealed class CdpInjectorService
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
     private readonly StorageService _storage;
     private readonly BrandService _brand;
+    private readonly CookieService _cookies;
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _watchers = new();
 
-    public CdpInjectorService(StorageService storage, BrandService brand)
+    public CdpInjectorService(StorageService storage, BrandService brand, CookieService cookies)
     {
         _storage = storage;
         _brand = brand;
+        _cookies = cookies;
     }
 
     public string RulesDirectory => Path.Combine(AppContext.BaseDirectory, "rules");
@@ -103,7 +105,13 @@ public sealed class CdpInjectorService
 
                         // Re-evaluate idempotently (script guards itself with window.__AD_INJECTED_VER__)
                         var registerNewDoc = !configuredTargets.ContainsKey(id);
-                        var ok = await InjectIntoTargetAsync(wsUrl, script, registerNewDoc, ct);
+                        var pendingCookies = _cookies.LoadPending(profileId);
+                        var ok = await InjectIntoTargetAsync(wsUrl, script, registerNewDoc, pendingCookies, ct);
+                        if (ok && pendingCookies.Count > 0)
+                        {
+                            _cookies.ClearPending(profileId);
+                            Log($"Imported {pendingCookies.Count} cookies into profile={profileId}");
+                        }
                         if (ok && registerNewDoc)
                         {
                             configuredTargets[id] = true;
@@ -122,7 +130,7 @@ public sealed class CdpInjectorService
         Log($"StopWatching profile={profileId}");
     }
 
-    private static async Task<bool> InjectIntoTargetAsync(string wsUrl, string script, bool registerNewDoc, CancellationToken ct)
+    private static async Task<bool> InjectIntoTargetAsync(string wsUrl, string script, bool registerNewDoc, List<CdpCookie>? pendingCookies, CancellationToken ct)
     {
         using var ws = new ClientWebSocket();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -131,6 +139,12 @@ public sealed class CdpInjectorService
         try
         {
             await ws.ConnectAsync(new Uri(wsUrl), timeout.Token);
+
+            if (pendingCookies != null && pendingCookies.Count > 0)
+            {
+                await SendCdpAndWaitAsync(ws, 10, "Network.enable", new { }, timeout.Token);
+                await SendCdpAndWaitAsync(ws, 11, "Network.setCookies", new { cookies = pendingCookies }, timeout.Token);
+            }
 
             if (registerNewDoc)
             {
@@ -147,6 +161,87 @@ public sealed class CdpInjectorService
         {
             return false;
         }
+    }
+
+    public async Task<int> ImportCookiesLiveAsync(int debugPort, List<CdpCookie> cookies, CancellationToken ct = default)
+    {
+        if (debugPort <= 0 || cookies.Count == 0) return 0;
+        var wsUrl = await GetFirstPageWsUrlAsync(debugPort, ct);
+        if (string.IsNullOrWhiteSpace(wsUrl)) return 0;
+
+        using var ws = new ClientWebSocket();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(6));
+
+        await ws.ConnectAsync(new Uri(wsUrl), timeout.Token);
+        await SendCdpAndWaitAsync(ws, 1, "Network.enable", new { }, timeout.Token);
+        await SendCdpAndWaitAsync(ws, 2, "Network.setCookies", new { cookies }, timeout.Token);
+        await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
+        return cookies.Count;
+    }
+
+    public async Task<string> ExportCookiesAsync(int debugPort, CancellationToken ct = default)
+    {
+        if (debugPort <= 0)
+            throw new InvalidOperationException("Profile must be running to export live cookies.");
+
+        var wsUrl = await GetFirstPageWsUrlAsync(debugPort, ct)
+                    ?? throw new InvalidOperationException("No active browser tab found to export cookies.");
+
+        using var ws = new ClientWebSocket();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(6));
+
+        await ws.ConnectAsync(new Uri(wsUrl), timeout.Token);
+        await SendCdpAndWaitAsync(ws, 1, "Network.enable", new { }, timeout.Token);
+        var reply = await SendCdpAndReadAsync(ws, 2, "Network.getAllCookies", new { }, timeout.Token);
+        await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
+
+        using var doc = JsonDocument.Parse(reply);
+        if (doc.RootElement.TryGetProperty("result", out var res) &&
+            res.TryGetProperty("cookies", out var arr))
+        {
+            return JsonSerializer.Serialize(arr, new JsonSerializerOptions { WriteIndented = true });
+        }
+        return "[]";
+    }
+
+    private async Task<string?> GetFirstPageWsUrlAsync(int debugPort, CancellationToken ct)
+    {
+        var json = await _http.GetStringAsync($"http://127.0.0.1:{debugPort}/json/list", ct);
+        using var doc = JsonDocument.Parse(json);
+        foreach (var target in doc.RootElement.EnumerateArray())
+        {
+            if (target.TryGetProperty("type", out var tEl) && tEl.GetString() == "page" &&
+                target.TryGetProperty("webSocketDebuggerUrl", out var wEl))
+                return wEl.GetString();
+        }
+        return null;
+    }
+
+    private static async Task<string> SendCdpAndReadAsync(ClientWebSocket ws, int id, string method, object @params, CancellationToken ct)
+    {
+        var payload = JsonSerializer.Serialize(new { id, method, @params });
+        var bytes = Encoding.UTF8.GetBytes(payload);
+        await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, ct);
+
+        var buffer = new byte[32768];
+        while (!ct.IsCancellationRequested)
+        {
+            using var ms = new MemoryStream();
+            WebSocketReceiveResult result;
+            do
+            {
+                result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
+                if (result.MessageType == WebSocketMessageType.Close) return "{}";
+                ms.Write(buffer, 0, result.Count);
+            } while (!result.EndOfMessage);
+
+            var msg = Encoding.UTF8.GetString(ms.ToArray());
+            if (msg.Contains($"\"id\":{id}", StringComparison.Ordinal))
+                return msg;
+        }
+        return "{}";
     }
 
     private static async Task SendCdpAndWaitAsync(ClientWebSocket ws, int id, string method, object @params, CancellationToken ct)

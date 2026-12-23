@@ -15,6 +15,8 @@ public sealed class MainForm : Form
     private readonly BrowserLauncher _launcher;
     private readonly PolicyService _policyService;
     private readonly UpdateService _updateService;
+    private readonly CookieService _cookieService;
+    private readonly CdpInjectorService _cdpInjector;
     private readonly WebView2 _webView;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -26,13 +28,15 @@ public sealed class MainForm : Form
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-    public MainForm(BrandService brandService, StorageService storage, BrowserLauncher launcher, PolicyService policyService, UpdateService updateService)
+    public MainForm(BrandService brandService, StorageService storage, BrowserLauncher launcher, PolicyService policyService, UpdateService updateService, CookieService cookieService, CdpInjectorService cdpInjector)
     {
         _brandService = brandService;
         _storage = storage;
         _launcher = launcher;
         _policyService = policyService;
         _updateService = updateService;
+        _cookieService = cookieService;
+        _cdpInjector = cdpInjector;
 
         _updateService.ProgressChanged += (layer, percent, status) =>
         {
@@ -385,6 +389,50 @@ public sealed class MainForm : Form
                     resolvedEnginePath = _launcher.ResolveEnginePath(s),
                     engineVersion = _updateService.GetLocalEngineVersion()
                 };
+            }
+
+            case "importCookies":
+            {
+                var profileId = payload.GetProperty("profileId").GetString() ?? "";
+                var raw = payload.GetProperty("raw").GetString() ?? "";
+                var cookies = _cookieService.Parse(raw);
+                if (cookies.Count == 0)
+                    throw new InvalidOperationException("No valid cookies found. Use JSON (Cookie-Editor/Dolphin) or Netscape format.");
+
+                var profile = _storage.LoadProfiles().FirstOrDefault(p => p.Id == profileId);
+                if (profile != null && _launcher.IsRunning(profileId) && profile.DebugPort > 0)
+                {
+                    var injected = await _cdpInjector.ImportCookiesLiveAsync(profile.DebugPort, cookies);
+                    return new { count = injected, mode = "live", message = $"Imported {injected} cookies live into running browser!" };
+                }
+
+                var queued = _cookieService.SavePending(profileId, raw);
+                return new { count = queued, mode = "queued", message = $"Saved {queued} cookies — they will load automatically when you start this profile." };
+            }
+
+            case "exportCookies":
+            {
+                var profileId = payload.GetProperty("profileId").GetString() ?? "";
+                var profile = _storage.LoadProfiles().FirstOrDefault(p => p.Id == profileId)
+                              ?? throw new InvalidOperationException("Profile not found.");
+                if (!_launcher.IsRunning(profileId) || profile.DebugPort <= 0)
+                    throw new InvalidOperationException("Start the profile first to export its live cookies.");
+
+                var json = await _cdpInjector.ExportCookiesAsync(profile.DebugPort);
+                return new { json };
+            }
+
+            case "browseCookiesFile":
+            {
+                using var dlg = new OpenFileDialog
+                {
+                    Title = "Select Cookies File",
+                    Filter = "Cookie Files (*.json;*.txt)|*.json;*.txt|All Files (*.*)|*.*",
+                    CheckFileExists = true
+                };
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                    return new { content = File.ReadAllText(dlg.FileName), fileName = Path.GetFileName(dlg.FileName) };
+                return new { content = (string?)null };
             }
 
             case "applyAppUpdate":

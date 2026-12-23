@@ -360,7 +360,19 @@
           </label>
           <label class="span-2">Start URL<input type="text" id="pStartUrl" placeholder="https://browserleaks.com/ip" /></label>
           <label class="span-2">Tags (comma separated)<input type="text" id="pTags" placeholder="fb, agency, vip" /></label>
-          <label class="span-2">Notes<textarea id="pNotes" rows="3" placeholder="Account notes..."></textarea></label>
+          <label class="span-2">Notes<textarea id="pNotes" rows="2" placeholder="Account notes..."></textarea></label>
+          <div class="span-2 cookies-box">
+            <div class="cookies-header">
+              <span class="cookies-title">Cookies (JSON / Netscape)</span>
+              <div class="btn-row">
+                <button type="button" class="btn btn-sm btn-outline" id="btnLoadCookiesFile">Load file</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnImportCookiesLive">Import now</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnExportCookies">Export</button>
+              </div>
+            </div>
+            <textarea id="pCookies" rows="4" placeholder='Paste JSON cookies (Cookie-Editor / Dolphin Anty) or Netscape format...'></textarea>
+            <div class="muted" id="pCookiesHint">Queued cookies auto-import when the profile starts (or immediately if running).</div>
+          </div>
         </div>
       </div>
       <div class="drawer-footer">

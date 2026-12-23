@@ -647,6 +647,30 @@ input[type="checkbox"] {
   word-break: break-all;
 }
 .btn-row { display: flex; gap: 6px; }
+.cookies-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.cookies-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cookies-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+#pCookies {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 11.5px;
+}
 
 /* Drawer & Modal */
 .modal-backdrop {

@@ -11,9 +11,10 @@ internal static class Program
 
         var brandService = new BrandService();
         var storageService = new StorageService(brandService.Current);
+        var cookieService = new CookieService(storageService);
         var policyService = new PolicyService();
         var updateService = new UpdateService(storageService, brandService);
-        var cdpInjector = new CdpInjectorService(storageService, brandService);
+        var cdpInjector = new CdpInjectorService(storageService, brandService, cookieService);
         var launcher = new BrowserLauncher(storageService, cdpInjector);
 
         Application.ApplicationExit += (_, _) =>
@@ -21,6 +22,6 @@ internal static class Program
             cdpInjector.StopAll();
             launcher.StopAll();
         };
-        Application.Run(new MainForm(brandService, storageService, launcher, policyService, updateService));
+        Application.Run(new MainForm(brandService, storageService, launcher, policyService, updateService, cookieService, cdpInjector));
     }
 }

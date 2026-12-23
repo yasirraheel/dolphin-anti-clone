@@ -301,6 +301,7 @@
     $("pStartUrl").value = profile ? (profile.startUrl || "") : (state.settings.defaultStartUrl || "https://browserleaks.com/ip");
     $("pTags").value = profile ? (profile.tags || []).join(", ") : "";
     $("pNotes").value = profile ? (profile.notes || "") : "";
+    $("pCookies").value = "";
     $("profileModal").style.display = "flex";
   }
 
@@ -394,12 +395,55 @@
     try {
       const res = await callHost("saveProfile", profile);
       state.profiles = res.profiles || state.profiles;
+
+      const rawCookies = ($("pCookies").value || "").trim();
+      const savedProfileId = (res.profile && res.profile.id) || profile.id;
+      if (rawCookies && savedProfileId) {
+        const cRes = await callHost("importCookies", { profileId: savedProfileId, raw: rawCookies });
+        toast(cRes.message || "Cookies saved", "success");
+      } else {
+        toast("Profile saved", "success");
+      }
+
       closeProfileModal();
       renderProfiles();
-      toast("Profile saved", "success");
     } catch (err) {
       toast(err.message, "error");
     }
+  });
+
+  $("btnLoadCookiesFile").addEventListener("click", async () => {
+    try {
+      const res = await callHost("browseCookiesFile");
+      if (res && res.content) {
+        $("pCookies").value = res.content;
+        toast(`Loaded ${res.fileName}`, "info");
+      }
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnImportCookiesLive").addEventListener("click", async () => {
+    const id = $("pId").value;
+    const raw = ($("pCookies").value || "").trim();
+    if (!id) return toast("Save the profile first, then import cookies.", "info");
+    if (!raw) return toast("Paste cookies first.", "error");
+    try {
+      const res = await callHost("importCookies", { profileId: id, raw });
+      toast(res.message || "Cookies imported", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnExportCookies").addEventListener("click", async () => {
+    const id = $("pId").value;
+    if (!id) return toast("Save and start the profile first to export cookies.", "info");
+    try {
+      const res = await callHost("exportCookies", { profileId: id });
+      $("pCookies").value = res.json || "[]";
+      if (navigator.clipboard && res.json) {
+        try { await navigator.clipboard.writeText(res.json); } catch {}
+      }
+      toast("Cookies exported & copied to clipboard!", "success");
+    } catch (err) { toast(err.message, "error"); }
   });
 
   $("profilesTbody").addEventListener("click", async (e) => {
