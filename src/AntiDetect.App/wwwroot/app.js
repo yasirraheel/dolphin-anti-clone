@@ -474,7 +474,11 @@
       const res = await callHost("cloudSetup2fa");
       $("c2faSetupArea").style.display = "block";
       $("c2faSecret").textContent = res.secret || "";
-      toast("2FA key generated. Add it to Google Authenticator!", "info");
+      if (res.qrDataUri) {
+        $("c2faQrImg").src = res.qrDataUri;
+        $("c2faQrImg").style.display = "block";
+      }
+      toast("Scan the QR code with Google Authenticator!", "info");
     } catch (err) { toast(err.message, "error"); }
   });
 

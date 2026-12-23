@@ -265,9 +265,13 @@
             <h3>Two-Factor Authentication (2FA)</h3>
             <p class="muted">Protect your cloud profiles with Google Authenticator or Authy (TOTP).</p>
             <div id="c2faSetupArea" style="display:none">
-              <div class="info-box">
-                <strong>Secret Key (Add to Authenticator):</strong>
-                <div id="c2faSecret" style="margin-top:4px;font-family:Consolas,monospace;color:#fff;user-select:text;"></div>
+              <div class="info-box" style="display:flex;align-items:center;gap:14px;">
+                <img id="c2faQrImg" alt="2FA QR Code" style="width:140px;height:140px;border-radius:6px;background:#fff;padding:6px;flex-shrink:0;" />
+                <div style="min-width:0;">
+                  <strong>Scan with Google Authenticator / Authy</strong>
+                  <div class="muted" style="margin:6px 0 4px;">Or enter this key manually:</div>
+                  <div id="c2faSecret" style="font-family:Consolas,monospace;font-size:11.5px;color:#fff;user-select:text;word-break:break-all;"></div>
+                </div>
               </div>
             </div>
             <label>6-digit Authenticator Code

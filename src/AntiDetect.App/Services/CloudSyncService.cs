@@ -142,11 +142,25 @@ public sealed class CloudSyncService
         EnsureAuth();
         var res = await PostAsync(ApiBaseUrl, "/api/2fa/setup", new { }, Session!.Token);
         using var doc = JsonDocument.Parse(res);
+        var secret = doc.RootElement.GetProperty("secret").GetString() ?? "";
+        var otpAuthUri = doc.RootElement.GetProperty("otpAuthUri").GetString() ?? "";
+        var qrDataUri = GenerateQrDataUri(otpAuthUri);
         return new
         {
-            secret = doc.RootElement.GetProperty("secret").GetString() ?? "",
-            otpAuthUri = doc.RootElement.GetProperty("otpAuthUri").GetString() ?? ""
+            secret,
+            otpAuthUri,
+            qrDataUri
         };
+    }
+
+    private static string GenerateQrDataUri(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        using var generator = new QRCoder.QRCodeGenerator();
+        using var data = generator.CreateQrCode(text, QRCoder.QRCodeGenerator.ECCLevel.Q);
+        using var qr = new QRCoder.PngByteQRCode(data);
+        var pngBytes = qr.GetGraphic(8);
+        return "data:image/png;base64," + Convert.ToBase64String(pngBytes);
     }
 
     public async Task<object> Enable2faAsync(string code)
