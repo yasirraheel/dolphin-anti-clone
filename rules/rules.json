@@ -1,0 +1,26 @@
+{
+  "version": "1",
+  "enabled": true,
+  "rules": [
+    {
+      "id": "youtube-branding-demo",
+      "match": "youtube.com",
+      "enabled": true,
+      "title": "MyBrand Video — Custom Edition",
+      "hideSelectors": [
+        "ytd-guide-entry-renderer a[href='/feed/storefront']",
+        "#country-code"
+      ],
+      "logoReplace": {
+        "selector": "ytd-topbar-logo-renderer a#logo",
+        "text": "MyBrand",
+        "badge": "VIP",
+        "accentColor": "#2b7fff"
+      },
+      "overlayBadge": {
+        "text": "Controlled by rules.json · v1",
+        "position": "bottom-right"
+      }
+    }
+  ]
+}

@@ -17,7 +17,6 @@ out/
 # Runtime user data
 profiles/
 engine/
-rules/
 temp/
 *.log
 
