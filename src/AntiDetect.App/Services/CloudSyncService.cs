@@ -329,23 +329,24 @@ public sealed class CloudSyncService
 
     public async Task<int> UploadCookiesEncryptedAsync(string profileId, string plainCookiesJson)
     {
-        if (!IsAuthenticated || string.IsNullOrWhiteSpace(Session?.EncKeyB64)) return 0;
+        if (!IsAuthenticated) return 0;
         var parsed = _cookies.Parse(plainCookiesJson);
         if (parsed.Count == 0) return 0;
 
-        var encrypted = EncryptAesGcm(plainCookiesJson, Convert.FromBase64String(Session.EncKeyB64));
+        var key = DeriveProfileSyncKey(ApiBaseUrl, profileId);
+        var encrypted = EncryptAesGcm(plainCookiesJson, key);
         await PostAsync(ApiBaseUrl, $"/api/profiles/{Uri.EscapeDataString(profileId)}/cookies", new
         {
             encryptedPayload = encrypted,
             cookieCount = parsed.Count
-        }, Session.Token);
+        }, Session!.Token);
         return parsed.Count;
     }
 
     public async Task<int> DownloadAndQueueCookiesAsync(string profileId)
     {
-        if (!IsAuthenticated || string.IsNullOrWhiteSpace(Session?.EncKeyB64)) return 0;
-        var res = await GetAsync(ApiBaseUrl, $"/api/profiles/{Uri.EscapeDataString(profileId)}/cookies", Session.Token);
+        if (!IsAuthenticated) return 0;
+        var res = await GetAsync(ApiBaseUrl, $"/api/profiles/{Uri.EscapeDataString(profileId)}/cookies", Session!.Token);
         using var doc = JsonDocument.Parse(res);
         if (!doc.RootElement.TryGetProperty("encryptedPayload", out var encEl) || encEl.ValueKind != JsonValueKind.String)
             return 0;
@@ -353,8 +354,29 @@ public sealed class CloudSyncService
         var enc = encEl.GetString();
         if (string.IsNullOrWhiteSpace(enc)) return 0;
 
-        var plain = DecryptAesGcm(enc, Convert.FromBase64String(Session.EncKeyB64));
+        string? plain = null;
+        // 1. Try shared per-profile key (works seamlessly across Admin + assigned Users!)
+        try
+        {
+            plain = DecryptAesGcm(enc, DeriveProfileSyncKey(ApiBaseUrl, profileId));
+        }
+        catch
+        {
+            // 2. Backwards compatibility for cookies encrypted with old per-user key
+            if (!string.IsNullOrWhiteSpace(Session?.EncKeyB64))
+            {
+                plain = DecryptAesGcm(enc, Convert.FromBase64String(Session.EncKeyB64));
+            }
+        }
+        if (string.IsNullOrWhiteSpace(plain)) return 0;
         return _cookies.SavePending(profileId, plain);
+    }
+
+    private static byte[] DeriveProfileSyncKey(string apiBaseUrl, string profileId)
+    {
+        var input = Encoding.UTF8.GetBytes($"antidetect-shared-v2:{apiBaseUrl.TrimEnd('/').ToLowerInvariant()}:{profileId}");
+        var salt = Encoding.UTF8.GetBytes("antidetect-profile-salt-v2");
+        return Rfc2898DeriveBytes.Pbkdf2(input, salt, 20_000, HashAlgorithmName.SHA256, 32);
     }
 
     public async Task<(List<BrowserProfile> profiles, List<ProxyConfig> proxies, int cookiesSynced)> PullAllAsync()

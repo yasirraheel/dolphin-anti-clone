@@ -301,7 +301,10 @@ public sealed class MainForm : Form
                         PostEvent("syncStatus", new { profileId = id, state = "syncing", message = $"Syncing \"{profile.Name}\" cookies to server..." });
                         try
                         {
-                            await _cloudSync.PushProfileAsync(profile);
+                            if (_cloudSync.IsAdmin)
+                            {
+                                await _cloudSync.PushProfileAsync(profile);
+                            }
                             var cookiesJson = await _cdpInjector.ExportCookiesAsync(profile.DebugPort);
                             syncedCookies = await _cloudSync.UploadCookiesEncryptedAsync(id, cookiesJson);
                             PostEvent("syncStatus", new { profileId = id, state = "done", message = $"Synced {syncedCookies} cookies for \"{profile.Name}\" to server!" });
