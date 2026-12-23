@@ -209,23 +209,22 @@ public sealed class BrowserLauncher
                 catch { }
             }
 
-            // Set Google as default search engine only if not already set
-            if (root["default_search_provider_data"] == null)
+            // Set Google as default search engine (prepopulate_id=0 prevents ungoogled-chromium overriding it to "No Search")
+            root["default_search_provider_data"] = new System.Text.Json.Nodes.JsonObject
             {
-                root["default_search_provider_data"] = new System.Text.Json.Nodes.JsonObject
+                ["template_url_data"] = new System.Text.Json.Nodes.JsonObject
                 {
-                    ["template_url_data"] = new System.Text.Json.Nodes.JsonObject
-                    {
-                        ["short_name"] = "Google",
-                        ["keyword"] = "google.com",
-                        ["url"] = "https://www.google.com/search?q={searchTerms}",
-                        ["suggestions_url"] = "https://www.google.com/complete/search?output=chrome&q={searchTerms}",
-                        ["favicon_url"] = "https://www.google.com/favicon.ico",
-                        ["safe_for_autoreplace"] = true,
-                        ["is_active"] = 1
-                    }
-                };
-            }
+                    ["short_name"] = "Google",
+                    ["keyword"] = "google.com",
+                    ["url"] = "https://www.google.com/search?q={searchTerms}",
+                    ["suggestions_url"] = "https://www.google.com/complete/search?output=chrome&q={searchTerms}",
+                    ["favicon_url"] = "https://www.google.com/favicon.ico",
+                    ["prepopulate_id"] = 0,
+                    ["safe_for_autoreplace"] = false,
+                    ["is_active"] = 1,
+                    ["id"] = 2
+                }
+            };
 
             if (root["default_search_provider"] == null)
             {
@@ -263,8 +262,10 @@ SET short_name = 'Google',
     url = 'https://www.google.com/search?q={searchTerms}',
     suggest_url = 'https://www.google.com/complete/search?output=chrome&q={searchTerms}',
     favicon_url = 'https://www.google.com/favicon.ico',
+    prepopulate_id = 0,
+    safe_for_autoreplace = 0,
     is_active = 1
-WHERE keyword = 'nosearch' OR url = 'http://{searchTerms}';";
+WHERE keyword = 'nosearch' OR url = 'http://{searchTerms}' OR (id = 2 AND prepopulate_id = 1);";
             cmd.ExecuteNonQuery();
         }
         catch
