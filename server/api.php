@@ -215,8 +215,8 @@ try {
                 'startUrl' => $r['start_url'],
                 'proxyId' => $r['proxy_id'],
                 'proxyOverride' => $r['proxy_override'],
-                'lastLaunchedAt' => $r['last_launched_at'],
-                'createdAt' => $r['created_at'],
+                'lastLaunchedAt' => !empty($r['last_launched_at']) ? gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$r['last_launched_at'])) : null,
+                'createdAt' => !empty($r['created_at']) ? gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$r['created_at'])) : gmdate('Y-m-d\TH:i:s\Z'),
                 'cookieCount' => (int)$r['cookie_count'],
             ];
         }, $rows);
