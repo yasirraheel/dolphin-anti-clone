@@ -322,14 +322,35 @@ try {
         json_response(['ok' => true, 'userId' => $targetUserId, 'credits' => $credits, 'generationCost' => $genCost]);
     }
 
+    // Admin: Global App Settings (e.g. Flow video generation cost)
+    if ($method === 'GET' && $route === 'admin/settings') {
+        require_admin();
+        $row = db()->query("SELECT setting_value FROM app_settings WHERE setting_key = 'flow_video_cost' LIMIT 1")->fetchColumn();
+        $cost = ($row !== false && is_numeric($row)) ? max(0, (int)$row) : 10;
+        json_response(['flowVideoCost' => $cost]);
+    }
+
+    if ($method === 'POST' && $route === 'admin/settings') {
+        require_admin();
+        $body = json_input();
+        $cost = max(0, (int)($body['flowVideoCost'] ?? 10));
+        db()->prepare(
+            "INSERT INTO app_settings (setting_key, setting_value) VALUES ('flow_video_cost', ?)
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)"
+        )->execute([(string)$cost]);
+        json_response(['ok' => true, 'flowVideoCost' => $cost]);
+    }
+
     // Credits: Get current user's balance
     if ($method === 'GET' && $route === 'credits') {
         $user = require_auth();
         $credits = (int)($user['credits'] ?? 0);
+        $globalRow = db()->query("SELECT setting_value FROM app_settings WHERE setting_key = 'flow_video_cost' LIMIT 1")->fetchColumn();
+        $cost = ($globalRow !== false && is_numeric($globalRow)) ? max(0, (int)$globalRow) : max(0, (int)($user['generation_cost'] ?? 10));
         json_response([
             'credits' => $credits,
-            'generationCost' => (int)($user['generation_cost'] ?? 10),
-            'unlimited' => $credits === -1 || ($user['role'] ?? 'user') === 'admin',
+            'generationCost' => $cost,
+            'unlimited' => $credits === -1,
         ]);
     }
 
@@ -339,8 +360,9 @@ try {
         $userId = (int)$user['id'];
         $body = json_input();
         $refKey = trim((string)($body['refKey'] ?? ''));
-        $cost = max(0, (int)($user['generation_cost'] ?? 10));
-        $unlimited = ((int)($user['credits'] ?? 0) === -1) || (($user['role'] ?? 'user') === 'admin');
+        $globalRow = db()->query("SELECT setting_value FROM app_settings WHERE setting_key = 'flow_video_cost' LIMIT 1")->fetchColumn();
+        $cost = ($globalRow !== false && is_numeric($globalRow)) ? max(0, (int)$globalRow) : max(0, (int)($user['generation_cost'] ?? 10));
+        $unlimited = ((int)($user['credits'] ?? 0) === -1);
 
         if ($unlimited || $cost === 0) {
             db()->prepare('INSERT INTO credit_logs (user_id, amount, reason, ref_key, status) VALUES (?, 0, ?, ?, ?)')

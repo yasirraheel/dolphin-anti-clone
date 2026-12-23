@@ -153,6 +153,22 @@ public sealed class CloudSyncService
         }, Session!.Token);
     }
 
+    public async Task<int> AdminGetFlowVideoCostAsync()
+    {
+        EnsureAuth();
+        var json = await GetAsync(ApiBaseUrl, "/api/admin/settings", Session!.Token);
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.TryGetProperty("flowVideoCost", out var el) ? el.GetInt32() : 10;
+    }
+
+    public async Task<int> AdminSaveFlowVideoCostAsync(int flowVideoCost)
+    {
+        EnsureAuth();
+        var json = await PostAsync(ApiBaseUrl, "/api/admin/settings", new { flowVideoCost }, Session!.Token);
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.TryGetProperty("flowVideoCost", out var el) ? el.GetInt32() : flowVideoCost;
+    }
+
     public async Task AdminAssignProfilesAsync(int userId, List<string> assignedProfileIds)
     {
         EnsureAuth();

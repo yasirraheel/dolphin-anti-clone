@@ -467,6 +467,19 @@ public sealed class MainForm : Form
                 return new { ok = true, users };
             }
 
+            case "adminGetSettings":
+            {
+                var flowVideoCost = await _cloudSync.AdminGetFlowVideoCostAsync();
+                return new { flowVideoCost };
+            }
+
+            case "adminSaveSettings":
+            {
+                var cost = payload.GetProperty("flowVideoCost").GetInt32();
+                var saved = await _cloudSync.AdminSaveFlowVideoCostAsync(cost);
+                return new { ok = true, flowVideoCost = saved };
+            }
+
             case "adminAssignProfiles":
             {
                 var userId = payload.GetProperty("userId").GetInt32();

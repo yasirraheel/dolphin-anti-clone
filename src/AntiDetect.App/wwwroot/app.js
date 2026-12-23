@@ -378,6 +378,11 @@
     if (viewName === "branding") fillBrandForm();
     if (viewName === "account") renderCloudAuth();
     if (viewName === "users") loadAdminUsers();
+    if (viewName === "settings" && state.cloudAuth && state.cloudAuth.role === "admin") {
+      callHost("adminGetSettings").then((r) => {
+        if (r && typeof r.flowVideoCost === "number") $("sFlowVideoCost").value = r.flowVideoCost;
+      }).catch(() => {});
+    }
   }
 
   function applyGates() {
@@ -984,6 +989,15 @@
       state.resolvedEnginePath = res.resolvedEnginePath;
       renderEngineStatus();
       toast("Settings saved", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+  $("btnSaveFlowCost")?.addEventListener("click", async () => {
+    const cost = Math.max(0, Number($("sFlowVideoCost").value || 0));
+    try {
+      const r = await callHost("adminSaveSettings", { flowVideoCost: cost });
+      $("sFlowVideoCost").value = r.flowVideoCost;
+      $("flowCostStatusText").textContent = `Saved: ${r.flowVideoCost} credits / video`;
+      toast("Global Flow credit cost saved!", "success");
     } catch (err) { toast(err.message, "error"); }
   });
 

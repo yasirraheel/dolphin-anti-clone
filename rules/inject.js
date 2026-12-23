@@ -153,7 +153,7 @@
   let lastPath = "";
 
   function formatCreditsLabel() {
-    if (creditState.unlimited || creditState.credits === -1 || ROLE === "admin") return "Credits: Unlimited";
+    if (creditState.unlimited || creditState.credits === -1) return "Credits: Unlimited";
     if (creditState.credits == null) return "Credits: ...";
     return `Credits: ${creditState.credits}${creditState.generationCost ? " · " + creditState.generationCost + "/gen" : ""}`;
   }

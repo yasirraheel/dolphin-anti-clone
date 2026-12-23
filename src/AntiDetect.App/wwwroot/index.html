@@ -462,6 +462,17 @@
             </div>
           </div>
           <div class="panel-card">
+            <h3>Flow Credits (Global Setting)</h3>
+            <p class="muted">Applies across all users (and Admin when Admin credits are set to a finite number instead of <code>-1</code>).</p>
+            <label>Credits per Flow Video Generation
+              <input type="number" id="sFlowVideoCost" min="0" value="10" />
+            </label>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-primary" id="btnSaveFlowCost">Save Credit Cost</button>
+              <span class="muted" id="flowCostStatusText" style="align-self:center;"></span>
+            </div>
+          </div>
+          <div class="panel-card">
             <h3>Security &amp; Enterprise Policies (Phase 2)</h3>
             <p class="muted">Applies under <code>HKCU\Software\Policies\Chromium</code> (no Admin required, does not affect regular Google Chrome).</p>
             <label class="checkbox-row">

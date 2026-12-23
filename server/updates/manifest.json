@@ -2,11 +2,11 @@
     "appSha256":  "",
     "engineVersion":  "148.0.7778.215",
     "appVersion":  "1.0.0",
-    "releaseNotes":  "Force Flow Agent mode permanently OFF \u0026 hide toggle + auto-close and hide side panel",
-    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-6.zip",
+    "releaseNotes":  "Allow Admin finite credits for testing + global Flow video generation credit cost setting",
+    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-7.zip",
     "engineSha256":  "",
-    "rulesVersion":  "6",
+    "rulesVersion":  "7",
     "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.0.zip",
     "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "D55F3458DF30505F00BF95538FC58F4B3CD3EBAE29BF780C99287BB85A9DC746"
+    "rulesSha256":  "E357F410E05C4937BD5ECE82A447F7CC46B72A463DE57FEAC81458B9F4B70171"
 }
