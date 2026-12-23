@@ -77,6 +77,7 @@ public sealed class BrowserLauncher
         }
 
         var profileDir = _storage.GetProfileDataDir(profile.Id);
+        EnsureProfileDefaults(profileDir);
         var debugPort = settings.EnableCdpPort ? AllocateFreePort() : 0;
 
         var psi = new ProcessStartInfo
@@ -90,6 +91,7 @@ public sealed class BrowserLauncher
         args.Add($"--user-data-dir={profileDir}");
         args.Add("--no-first-run");
         args.Add("--no-default-browser-check");
+        args.Add("--enable-features=HttpsUpgrades,HttpsFirstBalancedMode");
         args.Add($"--fingerprint={profile.Seed}");
 
         if (!string.IsNullOrWhiteSpace(profile.Platform))
@@ -182,6 +184,63 @@ public sealed class BrowserLauncher
     {
         foreach (var id in _running.Keys.ToList())
             Stop(id);
+    }
+
+    /// <summary>
+    /// Configures Google as default search engine & HTTPS upgrades in the profile's own Preferences JSON
+    /// (works in ungoogled-chromium without Administrator privileges or Registry policies).
+    /// </summary>
+    private static void EnsureProfileDefaults(string profileDir)
+    {
+        try
+        {
+            var defaultDir = Path.Combine(profileDir, "Default");
+            Directory.CreateDirectory(defaultDir);
+            var prefsPath = Path.Combine(defaultDir, "Preferences");
+
+            var root = new System.Text.Json.Nodes.JsonObject();
+            if (File.Exists(prefsPath))
+            {
+                try
+                {
+                    if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(prefsPath)) is System.Text.Json.Nodes.JsonObject existing)
+                        root = existing;
+                }
+                catch { }
+            }
+
+            // Set Google as default search engine only if not already set
+            if (root["default_search_provider_data"] == null)
+            {
+                root["default_search_provider_data"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["template_url_data"] = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["short_name"] = "Google",
+                        ["keyword"] = "google.com",
+                        ["url"] = "https://www.google.com/search?q={searchTerms}",
+                        ["suggestions_url"] = "https://www.google.com/complete/search?output=chrome&q={searchTerms}",
+                        ["favicon_url"] = "https://www.google.com/favicon.ico",
+                        ["safe_for_autoreplace"] = true,
+                        ["is_active"] = 1
+                    }
+                };
+            }
+
+            if (root["default_search_provider"] == null)
+            {
+                root["default_search_provider"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["enabled"] = true
+                };
+            }
+
+            File.WriteAllText(prefsPath, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = false }));
+        }
+        catch
+        {
+            // Do not block launch if preferences file is temporarily locked
+        }
     }
 
     private static int AllocateFreePort()
