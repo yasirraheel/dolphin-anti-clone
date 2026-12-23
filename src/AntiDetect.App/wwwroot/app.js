@@ -387,6 +387,7 @@
     if (viewName === "branding") fillBrandForm();
     if (viewName === "account") renderCloudAuth();
     if (viewName === "users") loadAdminUsers();
+    if (viewName === "bookmarks") loadSharedBookmarks();
     if (viewName === "settings" && state.cloudAuth && state.cloudAuth.role === "admin") {
       callHost("adminGetSettings").then((r) => {
         if (r && typeof r.flowVideoCost === "number") $("sFlowVideoCost").value = r.flowVideoCost;
@@ -516,6 +517,54 @@
     } finally {
       $("btnGateVerify2fa").disabled = false;
     }
+  });
+
+  async function loadSharedBookmarks() {
+    const el = $("bookmarksList");
+    if (!el) return;
+    try {
+      const res = await callHost("listBookmarks");
+      const list = res.bookmarks || [];
+      if (!list.length) {
+        el.innerHTML = '<div class="muted">No shared bookmarks yet. Add one on the left!</div>';
+        return;
+      }
+      el.innerHTML = list.map((b) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border-subtle);">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(b.title)}</div>
+            <div class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(b.url)}</div>
+          </div>
+          <button class="btn btn-sm btn-danger" data-del-bm="${b.id}">Delete</button>
+        </div>
+      `).join("");
+    } catch (err) {
+      el.innerHTML = `<div class="muted">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  $("btnAddBookmark")?.addEventListener("click", async () => {
+    const title = $("bmTitle").value.trim();
+    const url = $("bmUrl").value.trim();
+    if (!url) { toast("Enter a bookmark URL", "error"); return; }
+    try {
+      await callHost("addBookmark", { title, url });
+      $("bmTitle").value = "";
+      $("bmUrl").value = "";
+      toast("Bookmark added for all profiles!", "success");
+      loadSharedBookmarks();
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("bookmarksList")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-del-bm]");
+    if (!btn) return;
+    const id = Number(btn.dataset.delBm);
+    try {
+      await callHost("deleteBookmark", { id });
+      toast("Bookmark removed", "success");
+      loadSharedBookmarks();
+    } catch (err) { toast(err.message, "error"); }
   });
 
   async function loadAdminUsers() {

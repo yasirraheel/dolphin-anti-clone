@@ -169,6 +169,39 @@ public sealed class CloudSyncService
         return doc.RootElement.TryGetProperty("flowVideoCost", out var el) ? el.GetInt32() : flowVideoCost;
     }
 
+    public async Task<List<SharedBookmarkItem>> ListBookmarksAsync()
+    {
+        EnsureAuth();
+        var json = await GetAsync(ApiBaseUrl, "/api/bookmarks", Session!.Token);
+        using var doc = JsonDocument.Parse(json);
+        var list = new List<SharedBookmarkItem>();
+        if (doc.RootElement.TryGetProperty("bookmarks", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in arr.EnumerateArray())
+            {
+                list.Add(new SharedBookmarkItem
+                {
+                    Id = item.TryGetProperty("id", out var idEl) ? idEl.GetInt32() : 0,
+                    Title = item.TryGetProperty("title", out var tEl) ? tEl.GetString() ?? "" : "",
+                    Url = item.TryGetProperty("url", out var uEl) ? uEl.GetString() ?? "" : ""
+                });
+            }
+        }
+        return list;
+    }
+
+    public async Task AddBookmarkAsync(string title, string url)
+    {
+        EnsureAuth();
+        await PostAsync(ApiBaseUrl, "/api/bookmarks", new { title, url }, Session!.Token);
+    }
+
+    public async Task DeleteBookmarkAsync(int id)
+    {
+        EnsureAuth();
+        await DeleteAsync(ApiBaseUrl, $"/api/bookmarks/{id}", Session!.Token);
+    }
+
     public async Task AdminAssignProfilesAsync(int userId, List<string> assignedProfileIds)
     {
         EnsureAuth();
@@ -576,4 +609,11 @@ public sealed class CloudSyncService
         _storage.EnsureDirectories();
         File.WriteAllText(SessionFile, JsonSerializer.Serialize(session, JsonOptions));
     }
+}
+
+public sealed class SharedBookmarkItem
+{
+    public int Id { get; set; }
+    public string Title { get; set; } = "";
+    public string Url { get; set; } = "";
 }

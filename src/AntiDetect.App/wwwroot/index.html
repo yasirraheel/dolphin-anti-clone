@@ -87,10 +87,6 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
           <span>Bookmarks</span>
         </button>
-        <button class="nav-item admin-only" data-view="extensions">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 4a2 2 0 1 1 4 0v2h2a1 1 0 0 1 1 1v4h-2a2 2 0 1 0 0 4h2v4a1 1 0 0 1-1 1h-4v-2a2 2 0 1 0-4 0v2H5a1 1 0 0 1-1-1v-4h2a2 2 0 1 0 0-4H4V7a1 1 0 0 1 1-1h5V4z"/></svg>
-          <span>Extensions</span>
-        </button>
         <button class="nav-item" data-view="account">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           <span id="navAccountLabel">Cloud Sync</span>
@@ -281,19 +277,21 @@
 
       <!-- VIEW: BOOKMARKS -->
       <section class="view" id="view-bookmarks">
-        <header class="topbar"><h1>Bookmarks</h1></header>
-        <div class="placeholder-card">
-          <h3>Shared Bookmarks (Phase 2)</h3>
-          <p>Centralized bookmarks will be injected automatically into profiles via enterprise policies and CDP rules.</p>
-        </div>
-      </section>
-
-      <!-- VIEW: EXTENSIONS -->
-      <section class="view" id="view-extensions">
-        <header class="topbar"><h1>Extensions</h1></header>
-        <div class="placeholder-card">
-          <h3>Extension Policy Control (Phase 2)</h3>
-          <p>Block unauthorized extensions (<code>ExtensionInstallBlocklist: ["*"]</code>) and force-install approved ones per profile.</p>
+        <header class="topbar"><h1>Shared Bookmarks</h1></header>
+        <div class="card-grid">
+          <div class="panel-card">
+            <h3>Add Global Bookmark</h3>
+            <p class="muted">Every bookmark added here automatically appears on the bookmarks bar of <strong>all profiles</strong> when launched.</p>
+            <label>Title<input type="text" id="bmTitle" placeholder="Google Flow" /></label>
+            <label>URL<input type="text" id="bmUrl" placeholder="https://flow.google.com" /></label>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnAddBookmark">+ Add Bookmark</button>
+            </div>
+          </div>
+          <div class="panel-card">
+            <h3>Active Bookmarks Bar</h3>
+            <div id="bookmarksList" class="muted">Loading bookmarks...</div>
+          </div>
         </div>
       </section>
 

@@ -879,6 +879,40 @@ try {
         json_response(['ok' => true]);
     }
 
+    // Shared Bookmarks: List (all authenticated users)
+    if ($method === 'GET' && $route === 'bookmarks') {
+        require_auth();
+        $rows = db()->query('SELECT id, title, url, sort_order, created_at FROM shared_bookmarks ORDER BY sort_order ASC, id ASC')->fetchAll();
+        $bookmarks = array_map(static fn(array $r): array => [
+            'id' => (int)$r['id'],
+            'title' => $r['title'],
+            'url' => $r['url'],
+            'sortOrder' => (int)$r['sort_order'],
+        ], $rows);
+        json_response(['bookmarks' => $bookmarks]);
+    }
+
+    // Shared Bookmarks: Add (Admin only)
+    if ($method === 'POST' && $route === 'bookmarks') {
+        require_admin();
+        $body = json_input();
+        $title = trim((string)($body['title'] ?? ''));
+        $url = trim((string)($body['url'] ?? ''));
+        if ($url === '') json_response(['error' => 'URL is required.'], 400);
+        if (!preg_match('#^https?://#i', $url)) $url = 'https://' . $url;
+        if ($title === '') $title = parse_url($url, PHP_URL_HOST) ?: $url;
+        $stmt = db()->prepare('INSERT INTO shared_bookmarks (title, url) VALUES (?, ?)');
+        $stmt->execute([mb_substr($title, 0, 160), mb_substr($url, 0, 1000)]);
+        json_response(['ok' => true, 'bookmark' => ['id' => (int)db()->lastInsertId(), 'title' => $title, 'url' => $url]], 201);
+    }
+
+    // Shared Bookmarks: Delete (Admin only)
+    if ($method === 'DELETE' && preg_match('#^bookmarks/(\d+)$#', $route, $m)) {
+        require_admin();
+        db()->prepare('DELETE FROM shared_bookmarks WHERE id = ?')->execute([(int)$m[1]]);
+        json_response(['ok' => true]);
+    }
+
     // Proxies: List / Save / Delete
     if ($method === 'GET' && $route === 'proxies') {
         $user = require_auth();

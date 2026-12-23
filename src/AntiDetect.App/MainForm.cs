@@ -279,6 +279,16 @@ public sealed class MainForm : Form
                     catch { }
                 }
 
+                if (_cloudSync.IsAuthenticated)
+                {
+                    try
+                    {
+                        var sharedBookmarks = await _cloudSync.ListBookmarksAsync();
+                        BrowserLauncher.ApplySharedBookmarks(_storage.GetProfileDir(profile.Id), sharedBookmarks);
+                    }
+                    catch { }
+                }
+
                 var (ok, message, debugPort) = _launcher.Launch(profile, proxy, appSettings);
                 if (!ok)
                     throw new InvalidOperationException(message);
@@ -478,6 +488,29 @@ public sealed class MainForm : Form
                 var cost = payload.GetProperty("flowVideoCost").GetInt32();
                 var saved = await _cloudSync.AdminSaveFlowVideoCostAsync(cost);
                 return new { ok = true, flowVideoCost = saved };
+            }
+
+            case "listBookmarks":
+            {
+                var bookmarks = await _cloudSync.ListBookmarksAsync();
+                return new { bookmarks };
+            }
+
+            case "addBookmark":
+            {
+                var title = payload.TryGetProperty("title", out var tEl) ? tEl.GetString() ?? "" : "";
+                var url = payload.TryGetProperty("url", out var uEl) ? uEl.GetString() ?? "" : "";
+                await _cloudSync.AddBookmarkAsync(title, url);
+                var bookmarks = await _cloudSync.ListBookmarksAsync();
+                return new { ok = true, bookmarks };
+            }
+
+            case "deleteBookmark":
+            {
+                var id = payload.GetProperty("id").GetInt32();
+                await _cloudSync.DeleteBookmarkAsync(id);
+                var bookmarks = await _cloudSync.ListBookmarksAsync();
+                return new { ok = true, bookmarks };
             }
 
             case "adminAssignProfiles":

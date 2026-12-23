@@ -2,6 +2,9 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using AntiDetect.App.Models;
 
 namespace AntiDetect.App.Services;
@@ -192,6 +195,94 @@ public sealed class BrowserLauncher
     /// Default Search Engine should be set via Enterprise Policy (HKLM/HKCU\Software\Policies\Chromium)
     /// during installation (Phase 4) or in chrome://settings/searchEngines.
     /// </summary>
+    public static void ApplySharedBookmarks(string profileDir, IReadOnlyList<SharedBookmarkItem> bookmarks)
+    {
+        try
+        {
+            var defaultDir = Path.Combine(profileDir, "Default");
+            Directory.CreateDirectory(defaultDir);
+
+            // 1. Write standard Chromium Default\Bookmarks JSON (no UTF-8 BOM)
+            var nowWin = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 11644473600L) * 1000000L;
+            var children = new List<object>();
+            for (var i = 0; i < bookmarks.Count; i++)
+            {
+                var b = bookmarks[i];
+                if (string.IsNullOrWhiteSpace(b.Url)) continue;
+                children.Add(new
+                {
+                    date_added = nowWin.ToString(),
+                    date_last_used = "0",
+                    id = (10 + i).ToString(),
+                    name = string.IsNullOrWhiteSpace(b.Title) ? b.Url : b.Title,
+                    type = "url",
+                    url = b.Url
+                });
+            }
+
+            var doc = new
+            {
+                checksum = "",
+                roots = new
+                {
+                    bookmark_bar = new
+                    {
+                        children,
+                        date_added = nowWin.ToString(),
+                        date_last_used = "0",
+                        date_modified = nowWin.ToString(),
+                        id = "1",
+                        name = "Bookmarks bar",
+                        type = "folder"
+                    },
+                    other = new
+                    {
+                        children = Array.Empty<object>(),
+                        date_added = nowWin.ToString(),
+                        date_last_used = "0",
+                        date_modified = nowWin.ToString(),
+                        id = "2",
+                        name = "Other bookmarks",
+                        type = "folder"
+                    },
+                    synced = new
+                    {
+                        children = Array.Empty<object>(),
+                        date_added = nowWin.ToString(),
+                        date_last_used = "0",
+                        date_modified = nowWin.ToString(),
+                        id = "3",
+                        name = "Mobile bookmarks",
+                        type = "folder"
+                    }
+                },
+                version = 1
+            };
+
+            var bookmarksPath = Path.Combine(defaultDir, "Bookmarks");
+            var json = JsonSerializer.Serialize(doc, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(bookmarksPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+            // 2. Enable bookmark bar visibility in Default\Preferences (non-HMAC key, never touches DSE)
+            var prefsPath = Path.Combine(defaultDir, "Preferences");
+            JsonObject prefsObj;
+            if (File.Exists(prefsPath))
+            {
+                try { prefsObj = JsonNode.Parse(File.ReadAllText(prefsPath)) as JsonObject ?? new JsonObject(); }
+                catch { prefsObj = new JsonObject(); }
+            }
+            else
+            {
+                prefsObj = new JsonObject();
+            }
+            var barObj = prefsObj["bookmark_bar"] as JsonObject ?? new JsonObject();
+            barObj["show_on_all_tabs"] = true;
+            prefsObj["bookmark_bar"] = barObj;
+            File.WriteAllText(prefsPath, prefsObj.ToJsonString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        }
+        catch { }
+    }
+
     private static void EnsureProfileDefaults(string profileDir)
     {
         // Intentionally left clean to avoid triggering Chromium's DSE tamper protection.
