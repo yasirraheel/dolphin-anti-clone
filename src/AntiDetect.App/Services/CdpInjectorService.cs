@@ -13,13 +13,15 @@ public sealed class CdpInjectorService
     private readonly StorageService _storage;
     private readonly BrandService _brand;
     private readonly CookieService _cookies;
+    private readonly CloudSyncService _cloudSync;
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _watchers = new();
 
-    public CdpInjectorService(StorageService storage, BrandService brand, CookieService cookies)
+    public CdpInjectorService(StorageService storage, BrandService brand, CookieService cookies, CloudSyncService cloudSync)
     {
         _storage = storage;
         _brand = brand;
         _cookies = cookies;
+        _cloudSync = cloudSync;
     }
 
     public string RulesDirectory => Path.Combine(AppContext.BaseDirectory, "rules");
@@ -50,7 +52,7 @@ public sealed class CdpInjectorService
             StopWatching(id);
     }
 
-    private string? BuildInjectionPayload()
+    private string? BuildInjectionPayload(string profileId)
     {
         var userRules = Path.Combine(_storage.RulesDir, "rules.json");
         var appRules = Path.Combine(RulesDirectory, "rules.json");
@@ -66,8 +68,16 @@ public sealed class CdpInjectorService
         var rulesJson = File.ReadAllText(rulesPath).Trim();
         var injectFn = File.ReadAllText(injectPath).Trim().TrimEnd(';');
         var brandJson = JsonSerializer.Serialize(_brand.Current.AppName);
+        var userContextJson = JsonSerializer.Serialize(new
+        {
+            apiBaseUrl = _cloudSync.ApiBaseUrl,
+            token = _cloudSync.Session?.Token ?? "",
+            email = _cloudSync.Session?.Email ?? "",
+            role = _cloudSync.Session?.Role ?? "user",
+            profileId
+        });
 
-        return $"({injectFn})({rulesJson}, {brandJson});";
+        return $"({injectFn})({rulesJson}, {brandJson}, {userContextJson});";
     }
 
     private void Log(string msg)
@@ -89,7 +99,7 @@ public sealed class CdpInjectorService
         {
             try
             {
-                var script = BuildInjectionPayload();
+                var script = BuildInjectionPayload(profileId);
                 if (!string.IsNullOrWhiteSpace(script))
                 {
                     var json = await _http.GetStringAsync($"http://127.0.0.1:{debugPort}/json/list", ct);

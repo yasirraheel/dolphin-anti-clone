@@ -529,6 +529,93 @@ try {
         ]);
     }
 
+    // Flow Projects: List (user sees ONLY own projects; admin sees ALL users' projects)
+    if ($method === 'GET' && $route === 'flow-projects') {
+        $user = require_auth();
+        if (($user['role'] ?? 'user') === 'admin') {
+            $stmt = db()->query(
+                'SELECT fp.id, fp.user_id, fp.profile_id, fp.project_key, fp.title, fp.url, fp.created_at, fp.updated_at, u.email AS owner_email
+                 FROM flow_projects fp
+                 JOIN users u ON u.id = fp.user_id
+                 ORDER BY fp.updated_at DESC'
+            );
+        } else {
+            $stmt = db()->prepare(
+                'SELECT fp.id, fp.user_id, fp.profile_id, fp.project_key, fp.title, fp.url, fp.created_at, fp.updated_at, u.email AS owner_email
+                 FROM flow_projects fp
+                 JOIN users u ON u.id = fp.user_id
+                 WHERE fp.user_id = ?
+                 ORDER BY fp.updated_at DESC'
+            );
+            $stmt->execute([(int)$user['id']]);
+        }
+        $rows = $stmt->fetchAll();
+        $projects = array_map(static fn(array $r): array => [
+            'id' => (int)$r['id'],
+            'userId' => (int)$r['user_id'],
+            'ownerEmail' => $r['owner_email'],
+            'profileId' => $r['profile_id'],
+            'projectKey' => $r['project_key'],
+            'title' => $r['title'],
+            'url' => $r['url'],
+            'createdAt' => gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$r['created_at']) ?: time()),
+            'updatedAt' => gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$r['updated_at']) ?: time()),
+        ], $rows);
+        json_response(['projects' => $projects, 'role' => $user['role'] ?? 'user']);
+    }
+
+    // Flow Projects: Save / Update (bound to current logged-in user)
+    if ($method === 'POST' && $route === 'flow-projects') {
+        $user = require_auth();
+        $body = json_input();
+        $projectKey = trim((string)($body['projectKey'] ?? ''));
+        $url = trim((string)($body['url'] ?? ''));
+        $title = trim((string)($body['title'] ?? 'Untitled Project'));
+        $profileId = !empty($body['profileId']) ? trim((string)$body['profileId']) : null;
+
+        if ($projectKey === '' || $url === '') {
+            json_response(['error' => 'projectKey and url are required.'], 400);
+        }
+
+        // Prevent another user from claiming an already-owned project key
+        $ownerCheck = db()->prepare('SELECT id, user_id FROM flow_projects WHERE project_key = ? LIMIT 1');
+        $ownerCheck->execute([mb_substr($projectKey, 0, 190)]);
+        $existing = $ownerCheck->fetch();
+        if ($existing && (int)$existing['user_id'] !== (int)$user['id'] && ($user['role'] ?? 'user') !== 'admin') {
+            json_response(['error' => 'Forbidden: project belongs to another user.'], 403);
+        }
+
+        $targetUserId = $existing ? (int)$existing['user_id'] : (int)$user['id'];
+        $stmt = db()->prepare(
+            'INSERT INTO flow_projects (user_id, profile_id, project_key, title, url)
+             VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               title = VALUES(title),
+               url = VALUES(url),
+               profile_id = COALESCE(VALUES(profile_id), profile_id)'
+        );
+        $stmt->execute([
+            $targetUserId,
+            $profileId,
+            mb_substr($projectKey, 0, 190),
+            mb_substr($title !== '' ? $title : 'Untitled Project', 0, 255),
+            mb_substr($url, 0, 1000),
+        ]);
+        json_response(['ok' => true, 'projectKey' => $projectKey, 'title' => $title]);
+    }
+
+    // Flow Projects: Delete (owner or admin only)
+    if ($method === 'DELETE' && preg_match('#^flow-projects/(\d+)$#', $route, $m)) {
+        $user = require_auth();
+        $id = (int)$m[1];
+        if (($user['role'] ?? 'user') === 'admin') {
+            db()->prepare('DELETE FROM flow_projects WHERE id = ?')->execute([$id]);
+        } else {
+            db()->prepare('DELETE FROM flow_projects WHERE id = ? AND user_id = ?')->execute([$id, (int)$user['id']]);
+        }
+        json_response(['ok' => true]);
+    }
+
     // Proxies: List / Save / Delete
     if ($method === 'GET' && $route === 'proxies') {
         $user = require_auth();

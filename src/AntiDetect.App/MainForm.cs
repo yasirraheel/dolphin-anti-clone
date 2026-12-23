@@ -587,6 +587,7 @@ public sealed class MainForm : Form
 
             case "cloudLogout":
             {
+                _launcher.StopAll();
                 await _cloudSync.LogoutAsync();
                 return new { auth = _cloudSync.GetPublicStatus() };
             }

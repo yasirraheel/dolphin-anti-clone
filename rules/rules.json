@@ -1,25 +1,35 @@
 {
-  "version": "1",
+  "version": "3",
   "enabled": true,
   "rules": [
     {
-      "id": "youtube-branding-demo",
-      "match": "youtube.com",
+      "id": "google-flow-project-isolation",
+      "match": "flow.google.com",
       "enabled": true,
-      "title": "MyBrand Video — Custom Edition",
       "hideSelectors": [
-        "ytd-guide-entry-renderer a[href='/feed/storefront']",
-        "#country-code"
+        "a[aria-label*='Google Account']",
+        "button[aria-label*='Google Account']",
+        "a[aria-label*='Google apps']",
+        "button[aria-label*='Google apps']"
       ],
-      "logoReplace": {
-        "selector": "ytd-topbar-logo-renderer a#logo",
-        "text": "MyBrand",
-        "badge": "VIP",
-        "accentColor": "#2b7fff"
-      },
-      "overlayBadge": {
-        "text": "Controlled by rules.json · v1",
-        "position": "bottom-right"
+      "flowIsolation": {
+        "enabled": true,
+        "headerHeight": 64
+      }
+    },
+    {
+      "id": "labs-google-flow-isolation",
+      "match": "labs.google",
+      "enabled": true,
+      "hideSelectors": [
+        "a[aria-label*='Google Account']",
+        "button[aria-label*='Google Account']",
+        "a[aria-label*='Google apps']",
+        "button[aria-label*='Google apps']"
+      ],
+      "flowIsolation": {
+        "enabled": true,
+        "headerHeight": 64
       }
     }
   ]
