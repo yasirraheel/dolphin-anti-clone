@@ -752,6 +752,133 @@ try {
         json_response(['ok' => true]);
     }
 
+    // ChatGPT Isolated Chats: List (user sees own chats; admin sees ALL)
+    if ($method === 'GET' && $route === 'chatgpt-chats') {
+        $user = require_auth();
+        if (($user['role'] ?? 'user') === 'admin') {
+            $stmt = db()->query(
+                'SELECT c.id, c.user_id, c.profile_id, c.chat_id, c.title, c.url, c.official_share_url, c.pinned, c.created_at, c.updated_at, u.email AS owner_email
+                 FROM chatgpt_chats c
+                 JOIN users u ON u.id = c.user_id
+                 ORDER BY c.pinned DESC, c.updated_at DESC'
+            );
+        } else {
+            $stmt = db()->prepare(
+                'SELECT c.id, c.user_id, c.profile_id, c.chat_id, c.title, c.url, c.official_share_url, c.pinned, c.created_at, c.updated_at, u.email AS owner_email
+                 FROM chatgpt_chats c
+                 JOIN users u ON u.id = c.user_id
+                 WHERE c.user_id = ?
+                 ORDER BY c.pinned DESC, c.updated_at DESC'
+            );
+            $stmt->execute([(int)$user['id']]);
+        }
+        $chats = array_map(static fn(array $r): array => [
+            'id' => (int)$r['id'],
+            'userId' => (int)$r['user_id'],
+            'ownerEmail' => $r['owner_email'],
+            'profileId' => $r['profile_id'],
+            'chatId' => $r['chat_id'],
+            'title' => $r['title'],
+            'url' => $r['url'],
+            'officialShareUrl' => $r['official_share_url'] ?: '',
+            'pinned' => (bool)$r['pinned'],
+            'createdAt' => gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$r['created_at']) ?: time()),
+            'updatedAt' => gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$r['updated_at']) ?: time()),
+        ], $stmt->fetchAll());
+        json_response(['chats' => $chats, 'role' => $user['role'] ?? 'user']);
+    }
+
+    // ChatGPT Isolated Chats: Save / Update
+    if ($method === 'POST' && $route === 'chatgpt-chats') {
+        $user = require_auth();
+        $body = json_input();
+        $chatId = trim((string)($body['chatId'] ?? ''));
+        $url = trim((string)($body['url'] ?? ''));
+        $title = trim((string)($body['title'] ?? ''));
+        $officialShareUrl = trim((string)($body['officialShareUrl'] ?? ''));
+        $profileId = !empty($body['profileId']) ? trim((string)$body['profileId']) : null;
+
+        if ($chatId === '' || !preg_match('/^[A-Za-z0-9_-]{4,120}$/', $chatId)) {
+            json_response(['error' => 'Valid chatId is required.'], 400);
+        }
+        if ($url === '') $url = 'https://chatgpt.com/c/' . $chatId;
+        if ($officialShareUrl !== '' && !preg_match('#^https://(?:chatgpt\.com|chat\.openai\.com)/share/[A-Za-z0-9_-]+#i', $officialShareUrl)) {
+            $officialShareUrl = '';
+        }
+
+        $chk = db()->prepare('SELECT id, user_id, title, official_share_url FROM chatgpt_chats WHERE chat_id = ? LIMIT 1');
+        $chk->execute([$chatId]);
+        $existing = $chk->fetch();
+        if ($existing && (int)$existing['user_id'] !== (int)$user['id'] && ($user['role'] ?? 'user') !== 'admin') {
+            json_response(['error' => 'Forbidden: chat belongs to another user.'], 403);
+        }
+
+        $targetUserId = $existing ? (int)$existing['user_id'] : (int)$user['id'];
+        $finalTitle = ($title !== '' && strcasecmp($title, 'ChatGPT') !== 0)
+            ? mb_substr($title, 0, 255)
+            : ($existing && !empty($existing['title']) ? (string)$existing['title'] : 'New Chat');
+        $finalShare = $officialShareUrl !== ''
+            ? mb_substr($officialShareUrl, 0, 500)
+            : ($existing && !empty($existing['official_share_url']) ? (string)$existing['official_share_url'] : null);
+
+        db()->prepare(
+            'INSERT INTO chatgpt_chats (user_id, profile_id, chat_id, title, url, official_share_url)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               title = VALUES(title),
+               url = VALUES(url),
+               official_share_url = COALESCE(VALUES(official_share_url), official_share_url),
+               profile_id = COALESCE(VALUES(profile_id), profile_id)'
+        )->execute([$targetUserId, $profileId, $chatId, $finalTitle, mb_substr($url, 0, 500), $finalShare]);
+
+        json_response(['ok' => true, 'chatId' => $chatId, 'title' => $finalTitle, 'officialShareUrl' => $finalShare ?: '']);
+    }
+
+    // ChatGPT Isolated Chats: Save official share URL
+    if ($method === 'POST' && preg_match('#^chatgpt-chats/([A-Za-z0-9_-]+)/share$#', $route, $m)) {
+        $user = require_auth();
+        $chatId = $m[1];
+        $body = json_input();
+        $shareUrl = trim((string)($body['officialShareUrl'] ?? ''));
+        if (!preg_match('#^https://(?:chatgpt\.com|chat\.openai\.com)/share/[A-Za-z0-9_-]+#i', $shareUrl)) {
+            json_response(['error' => 'Invalid official ChatGPT share URL.'], 400);
+        }
+        if (($user['role'] ?? 'user') === 'admin') {
+            db()->prepare('UPDATE chatgpt_chats SET official_share_url = ? WHERE chat_id = ?')
+                ->execute([mb_substr($shareUrl, 0, 500), $chatId]);
+        } else {
+            db()->prepare('UPDATE chatgpt_chats SET official_share_url = ? WHERE chat_id = ? AND user_id = ?')
+                ->execute([mb_substr($shareUrl, 0, 500), $chatId, (int)$user['id']]);
+        }
+        json_response(['ok' => true, 'chatId' => $chatId, 'officialShareUrl' => $shareUrl]);
+    }
+
+    // ChatGPT Isolated Chats: Toggle pin
+    if ($method === 'POST' && preg_match('#^chatgpt-chats/([A-Za-z0-9_-]+)/pin$#', $route, $m)) {
+        $user = require_auth();
+        $chatId = $m[1];
+        $body = json_input();
+        $pinned = !empty($body['pinned']) ? 1 : 0;
+        if (($user['role'] ?? 'user') === 'admin') {
+            db()->prepare('UPDATE chatgpt_chats SET pinned = ? WHERE chat_id = ?')->execute([$pinned, $chatId]);
+        } else {
+            db()->prepare('UPDATE chatgpt_chats SET pinned = ? WHERE chat_id = ? AND user_id = ?')->execute([$pinned, $chatId, (int)$user['id']]);
+        }
+        json_response(['ok' => true, 'chatId' => $chatId, 'pinned' => (bool)$pinned]);
+    }
+
+    // ChatGPT Isolated Chats: Delete
+    if ($method === 'DELETE' && preg_match('#^chatgpt-chats/([A-Za-z0-9_-]+)$#', $route, $m)) {
+        $user = require_auth();
+        $chatId = $m[1];
+        if (($user['role'] ?? 'user') === 'admin') {
+            db()->prepare('DELETE FROM chatgpt_chats WHERE chat_id = ?')->execute([$chatId]);
+        } else {
+            db()->prepare('DELETE FROM chatgpt_chats WHERE chat_id = ? AND user_id = ?')->execute([$chatId, (int)$user['id']]);
+        }
+        json_response(['ok' => true]);
+    }
+
     // Proxies: List / Save / Delete
     if ($method === 'GET' && $route === 'proxies') {
         $user = require_auth();

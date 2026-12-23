@@ -1,5 +1,5 @@
 {
-  "version": "11",
+  "version": "12",
   "enabled": true,
   "rules": [
     {
@@ -26,6 +26,22 @@
       "flowIsolation": {
         "enabled": true,
         "headerHeight": 64
+      }
+    },
+    {
+      "id": "chatgpt-chat-isolation",
+      "match": "chatgpt.com",
+      "enabled": true,
+      "chatIsolation": {
+        "enabled": true
+      }
+    },
+    {
+      "id": "chatgpt-legacy-chat-isolation",
+      "match": "chat.openai.com",
+      "enabled": true,
+      "chatIsolation": {
+        "enabled": true
       }
     }
   ]

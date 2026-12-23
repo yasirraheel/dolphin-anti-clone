@@ -2,11 +2,11 @@
     "appSha256":  "",
     "engineVersion":  "148.0.7778.215",
     "appVersion":  "1.0.0",
-    "releaseNotes":  "Fix false credit refund using exact waitForGenerationStart() delta check matching reference extension",
-    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-11.zip",
+    "releaseNotes":  "Global ChatGPT isolated sidebar (pin/delete/theme), auto official share backup, and account-change fallback",
+    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-12.zip",
     "engineSha256":  "",
-    "rulesVersion":  "11",
+    "rulesVersion":  "12",
     "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.0.zip",
     "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "1E4C91E340698B554FE78466BB37B9FE4AF35E446CDB246E88CA388235F20DC5"
+    "rulesSha256":  "27C13E7021267F0E90E22381EF8D95696CBED6EDAC27A67672F635D672AF0F4F"
 }

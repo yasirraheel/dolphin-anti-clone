@@ -15,7 +15,10 @@
   const PROFILE_ID = String(CTX.profileId || "");
 
   const FLOW_HOST = location.hostname === "flow.google.com" || location.hostname === "labs.google";
+  const CHAT_HOST = /(^|\.)chatgpt\.com$|(^|\.)chat\.openai\.com$/i.test(location.hostname);
   const FLOW_PANEL_ID = "__ad_flow_projects_host__";
+  const CHAT_PANEL_ID = "__ad_chatgpt_sidebar__";
+  const CHAT_TOGGLE_ID = "__ad_chatgpt_toggle__";
   const controlsSelector = "a,button,[role='button'],[role='menuitem'],[role='option']";
 
   // Sign-out locking is handled by AntiDetect desktop app (Sign Out auto-closes all browsers)
@@ -69,6 +72,13 @@
         'html[data-ad-flow-home="1"] li:has(>a[href*="/project/"]:not([href*="/project/new"]):not([href*="/project/create"])),' +
         'html[data-ad-flow-home="1"] [role="listitem"]:has(>a[href*="/project/"]:not([href*="/project/new"]):not([href*="/project/create"]))' +
         '{ display:none !important; visibility:hidden !important; pointer-events:none !important; }'
+      );
+    }
+    // Pre-paint ChatGPT Isolated Sidebar Shield
+    if (CHAT_HOST) {
+      parts.push(
+        `[data-testid*="sidebar" i]:not(#${CHAT_PANEL_ID}), ` +
+        `[data-ad-host-sidebar-hidden] { display:none !important; visibility:hidden !important; pointer-events:none !important; }`
       );
     }
     const css = parts.join("\n");
@@ -844,6 +854,426 @@
     }
   }
 
+  // ---- ChatGPT Global Isolated Sidebar + Auto Official Share + Account-Change Fallback ----
+  let chatLoadedOnce = false;
+  let chatLoading = false;
+  let cachedChats = [];
+  let lastChatSig = "";
+  let chatSidebarOpen = !window.matchMedia?.("(max-width: 700px)").matches;
+  let chatThemeMode = (() => {
+    try {
+      const v = localStorage.getItem("__ad_chat_theme_mode__");
+      return (v === "light" || v === "dark" || v === "system") ? v : "dark";
+    } catch (_) { return "dark"; }
+  })();
+  const chatShareInFlight = new Set();
+  const chatShareAttempts = new Map();
+  let chatShareBridgeInstalled = false;
+
+  const OFFICIAL_SHARE_RE = /^https:\/\/(?:chatgpt\.com|chat\.openai\.com)\/share\/[A-Za-z0-9_-]+(?:[?#].*)?$/i;
+  const CHAT_ID_RE = /^[A-Za-z0-9_-]{6,120}$/;
+
+  function resolveChatTheme() {
+    if (chatThemeMode === "light" || chatThemeMode === "dark") return chatThemeMode;
+    return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  }
+
+  function currentChatIdFromUrl() {
+    const m = location.pathname.match(/\/c\/([A-Za-z0-9_-]+)/);
+    return (m && m[1] && CHAT_ID_RE.test(m[1])) ? m[1] : "";
+  }
+
+  function detectChatTitle(chatId) {
+    const nativeLink = Array.from(document.querySelectorAll('a[href*="/c/"]'))
+      .find((a) => !a.closest("#" + CHAT_PANEL_ID) && (a.getAttribute("href") || "").includes("/c/" + chatId));
+    const linkText = nativeLink ? (nativeLink.textContent || "").replace(/\s+/g, " ").trim() : "";
+    if (linkText && linkText.length >= 2) return linkText.slice(0, 120);
+    const docTitle = String(document.title || "").replace(/\s*[-|–]\s*ChatGPT.*$/i, "").trim();
+    if (docTitle && !/^chatgpt$/i.test(docTitle)) return docTitle.slice(0, 120);
+    return "New Chat";
+  }
+
+  function hideNativeChatSidebar() {
+    document.querySelectorAll('a[href*="/c/"]').forEach((a) => {
+      if (a.closest("#" + CHAT_PANEL_ID)) return;
+      let cur = a.parentElement;
+      let depth = 0;
+      while (cur && cur !== document.body && depth < 10) {
+        const tag = String(cur.tagName || "").toUpperCase();
+        const links = cur.querySelectorAll?.('a[href*="/c/"]').length || 0;
+        const hasMain = !!cur.querySelector?.("main, textarea, #prompt-textarea");
+        if (!hasMain && (tag === "NAV" || tag === "ASIDE" || cur.getAttribute("data-testid")?.toLowerCase().includes("sidebar")) && links >= 1) {
+          cur.setAttribute("data-ad-host-sidebar-hidden", "1");
+          break;
+        }
+        cur = cur.parentElement;
+        depth++;
+      }
+    });
+  }
+
+  function installOfficialShareClipboardBridge() {
+    if (!CHAT_HOST || chatShareBridgeInstalled) return;
+    chatShareBridgeInstalled = true;
+    try {
+      const cb = navigator.clipboard;
+      if (cb && typeof cb.writeText === "function" && !cb.writeText.__adShareBridge) {
+        const orig = cb.writeText.bind(cb);
+        const wrapped = function (val) {
+          const text = String(val || "").trim();
+          if (OFFICIAL_SHARE_RE.test(text)) {
+            const cid = currentChatIdFromUrl();
+            if (cid) saveChatOfficialShare(cid, text).catch(() => {});
+            return Promise.resolve();
+          }
+          return orig(val);
+        };
+        wrapped.__adShareBridge = true;
+        try {
+          Object.defineProperty(cb, "writeText", { value: wrapped, configurable: true, writable: true });
+        } catch (_) {
+          cb.writeText = wrapped;
+        }
+      }
+    } catch (_) {}
+  }
+
+  async function saveChatOfficialShare(chatId, shareUrl) {
+    if (!CHAT_ID_RE.test(chatId) || !OFFICIAL_SHARE_RE.test(shareUrl) || !API || !TOKEN) return;
+    await apiFetch(`/api/chatgpt-chats/${encodeURIComponent(chatId)}/share`, {
+      method: "POST",
+      body: JSON.stringify({ officialShareUrl: shareUrl })
+    });
+    const found = cachedChats.find((c) => c.chatId === chatId);
+    if (found) found.officialShareUrl = shareUrl;
+    chatShareAttempts.delete(chatId);
+    renderChatSidebar();
+  }
+
+  async function ensureOfficialShareInBackground(chatId) {
+    if (!chatId || !API || !TOKEN || chatShareInFlight.has(chatId)) return;
+    const existing = cachedChats.find((c) => c.chatId === chatId);
+    if (existing && OFFICIAL_SHARE_RE.test(existing.officialShareUrl || "")) return;
+    const tries = chatShareAttempts.get(chatId) || 0;
+    if (tries >= 3) return;
+    chatShareAttempts.set(chatId, tries + 1);
+    chatShareInFlight.add(chatId);
+
+    try {
+      const chatApi = async (path, options = {}) => {
+        const resp = await fetch(path, Object.assign({ credentials: "include", cache: "no-store" }, options, {
+          headers: Object.assign({ Accept: "application/json" }, options.headers || {})
+        }));
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || data.message || `HTTP ${resp.status}`);
+        return data;
+      };
+
+      // 1. Check if ChatGPT already has an official share URL for this conversation
+      const list = await chatApi("/backend-api/shared_conversations?order=created&limit=100").catch(() => null);
+      const items = Array.isArray(list?.items) ? list.items : (Array.isArray(list?.shared_conversations) ? list.shared_conversations : []);
+      const hit = items.find((e) => String(e?.conversation_id || e?.conversationId || "") === chatId);
+      if (hit) {
+        const sid = String(hit.id || hit.share_id || hit.shareId || "");
+        const url = OFFICIAL_SHARE_RE.test(String(hit.share_url || "")) ? hit.share_url : (sid ? `https://chatgpt.com/share/${sid}` : "");
+        if (url && OFFICIAL_SHARE_RE.test(url)) {
+          await saveChatOfficialShare(chatId, url);
+          return;
+        }
+      }
+
+      // 2. Fallback: create official public share link via ChatGPT backend-api
+      const conv = await chatApi(`/backend-api/conversation/${encodeURIComponent(chatId)}`);
+      const nodeId = String(
+        conv?.current_node ||
+        conv?.currentNode ||
+        Array.from(document.querySelectorAll("[data-message-id]")).pop()?.getAttribute("data-message-id") ||
+        ""
+      );
+      if (!nodeId) return;
+
+      const created = await chatApi("/backend-api/share/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversation_id: chatId, current_node_id: nodeId, is_anonymous: true })
+      });
+      const shareId = String(created?.share_id || created?.id || "");
+      let shareUrl = String(created?.share_url || "");
+      if (shareUrl.startsWith("/")) shareUrl = `${location.origin}${shareUrl}`;
+      if (shareId) {
+        await chatApi(`/backend-api/share/${encodeURIComponent(shareId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            share_id: shareId,
+            highlighted_message_id: nodeId,
+            title: detectChatTitle(chatId),
+            is_public: true,
+            is_visible: true,
+            is_anonymous: true
+          })
+        }).catch(() => {});
+        if (!shareUrl) shareUrl = `https://chatgpt.com/share/${shareId}`;
+      }
+      if (OFFICIAL_SHARE_RE.test(shareUrl)) {
+        await saveChatOfficialShare(chatId, shareUrl);
+      }
+    } catch (_) {
+    } finally {
+      chatShareInFlight.delete(chatId);
+    }
+  }
+
+  function redirectToOfficialShareOnAccessError() {
+    const cid = currentChatIdFromUrl();
+    if (!cid) return;
+    const chat = cachedChats.find((c) => c.chatId === cid);
+    if (!chat || !OFFICIAL_SHARE_RE.test(chat.officialShareUrl || "")) return;
+    const txt = String(document.body?.innerText || "");
+    if (/unable\s+to\s+load\s+conversation|conversation\s+not\s+found|you\s+do\s+not\s+have\s+permission|can't\s+load\s+this\s+chat/i.test(txt)) {
+      location.replace(chat.officialShareUrl);
+    }
+  }
+
+  async function autoTrackCurrentChat() {
+    const cid = currentChatIdFromUrl();
+    if (!cid || !API || !TOKEN) return;
+    const title = detectChatTitle(cid);
+    const sig = `${cid}|${title}`;
+    if (sig !== lastChatSig) {
+      lastChatSig = sig;
+      try {
+        await apiFetch("/api/chatgpt-chats", {
+          method: "POST",
+          body: JSON.stringify({
+            chatId: cid,
+            title,
+            url: location.href,
+            profileId: PROFILE_ID
+          })
+        });
+        await loadChats();
+      } catch (_) {
+        lastChatSig = "";
+      }
+    }
+    ensureOfficialShareInBackground(cid);
+  }
+
+  async function loadChats() {
+    if (!API || !TOKEN || chatLoading) return;
+    chatLoading = true;
+    try {
+      const res = await apiFetch("/api/chatgpt-chats");
+      cachedChats = Array.isArray(res.chats) ? res.chats : [];
+    } catch (_) {
+    } finally {
+      chatLoading = false;
+      renderChatSidebar();
+    }
+  }
+
+  function renderChatSidebar() {
+    if (!CHAT_HOST) return;
+    const isLight = resolveChatTheme() === "light";
+    const bg = isLight ? "#ffffff" : "#151619";
+    const bgCard = isLight ? "#f3f4f6" : "#1e2026";
+    const bgActive = isLight ? "#e5e7eb" : "#262932";
+    const border = isLight ? "rgba(0,0,0,0.12)" : "#2c2f36";
+    const textMain = isLight ? "#18181b" : "#f3f4f6";
+    const textMuted = isLight ? "#52525b" : "#9aa0aa";
+
+    let toggleBtn = document.getElementById(CHAT_TOGGLE_ID);
+    if (!toggleBtn) {
+      toggleBtn = document.createElement("button");
+      toggleBtn.id = CHAT_TOGGLE_ID;
+      toggleBtn.title = "Toggle Chats Sidebar";
+      toggleBtn.style.cssText =
+        "position:fixed;top:12px;left:12px;z-index:2147483601;width:36px;height:36px;border-radius:8px;" +
+        "border:1px solid #2c2f36;background:#1b1c20;color:#fff;font-size:16px;font-weight:700;cursor:pointer;" +
+        "display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.35);";
+      toggleBtn.onclick = () => {
+        chatSidebarOpen = !chatSidebarOpen;
+        renderChatSidebar();
+      };
+      (document.body || document.documentElement).appendChild(toggleBtn);
+    }
+    toggleBtn.textContent = chatSidebarOpen ? "◀" : "☰";
+    toggleBtn.style.left = chatSidebarOpen ? "274px" : "12px";
+
+    let host = document.getElementById(CHAT_PANEL_ID);
+    if (!host) {
+      host = document.createElement("div");
+      host.id = CHAT_PANEL_ID;
+      host.__adShadow = host.attachShadow({ mode: "open" });
+      (document.body || document.documentElement).appendChild(host);
+    }
+    host.style.cssText =
+      `position:fixed;top:0;left:0;bottom:0;width:264px;z-index:2147483600;` +
+      `display:${chatSidebarOpen ? "flex" : "none"};flex-direction:column;` +
+      `background:${bg};border-right:1px solid ${border};color:${textMain};` +
+      `font-family:'Segoe UI',sans-serif;box-sizing:border-box;`;
+
+    // Push main page slightly right when sidebar is open
+    const main = document.querySelector("main") || document.body;
+    if (main && main.tagName === "MAIN") {
+      main.style.paddingLeft = chatSidebarOpen ? "264px" : "";
+    }
+
+    const shadow = host.__adShadow;
+    shadow.replaceChildren();
+
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "display:flex;flex-direction:column;height:100%;width:100%;box-sizing:border-box;";
+
+    // Header
+    const head = document.createElement("div");
+    head.style.cssText = `padding:14px;border-bottom:1px solid ${border};display:flex;align-items:center;justify-content:space-between;gap:8px;`;
+    const brand = document.createElement("div");
+    brand.style.cssText = "font-size:14.5px;font-weight:700;";
+    brand.textContent = BRAND + " Chats";
+
+    const themeBtn = document.createElement("button");
+    themeBtn.textContent = chatThemeMode === "light" ? "☀" : (chatThemeMode === "dark" ? "🌙" : "🖥");
+    themeBtn.title = `Theme: ${chatThemeMode} (click to switch)`;
+    themeBtn.style.cssText = `width:30px;height:30px;border-radius:6px;border:1px solid ${border};background:${bgCard};color:${textMain};cursor:pointer;font-size:13px;`;
+    themeBtn.onclick = () => {
+      chatThemeMode = chatThemeMode === "dark" ? "light" : (chatThemeMode === "light" ? "system" : "dark");
+      try { localStorage.setItem("__ad_chat_theme_mode__", chatThemeMode); } catch (_) {}
+      renderChatSidebar();
+    };
+    head.appendChild(brand);
+    head.appendChild(themeBtn);
+    wrap.appendChild(head);
+
+    // New Chat button
+    const newWrap = document.createElement("div");
+    newWrap.style.cssText = "padding:12px 12px 6px;";
+    const newBtn = document.createElement("button");
+    newBtn.textContent = "+ New Chat";
+    newBtn.style.cssText =
+      "width:100%;height:38px;border-radius:7px;border:none;background:#2b7fff;color:#fff;" +
+      "font-size:13.5px;font-weight:600;cursor:pointer;";
+    newBtn.onclick = () => { location.href = "https://chatgpt.com/"; };
+    newWrap.appendChild(newBtn);
+    wrap.appendChild(newWrap);
+
+    // Chat list
+    const list = document.createElement("div");
+    list.style.cssText = "flex:1;overflow-y:auto;padding:8px 10px;display:flex;flex-direction:column;gap:4px;";
+    const curId = currentChatIdFromUrl();
+
+    if (!API || !TOKEN) {
+      const m = document.createElement("div");
+      m.style.cssText = `padding:12px;font-size:12.5px;color:#f87171;`;
+      m.textContent = "Sign in inside AntiDetect desktop app to sync your chats.";
+      list.appendChild(m);
+    } else if (!cachedChats.length) {
+      const m = document.createElement("div");
+      m.style.cssText = `padding:18px 12px;font-size:12.5px;color:${textMuted};text-align:center;`;
+      m.textContent = "No saved chats yet. Start a new chat!";
+      list.appendChild(m);
+    } else {
+      cachedChats.forEach((c) => {
+        const row = document.createElement("div");
+        const isCurrent = c.chatId === curId;
+        row.style.cssText =
+          `display:flex;align-items:center;gap:6px;padding:8px 9px;border-radius:7px;cursor:pointer;` +
+          `background:${isCurrent ? bgActive : "transparent"};border:1px solid ${isCurrent ? border : "transparent"};`;
+
+        const link = document.createElement("a");
+        link.href = `/c/${encodeURIComponent(c.chatId)}`;
+        link.style.cssText =
+          `flex:1;min-width:0;text-decoration:none;color:${textMain};font-size:13px;font-weight:${isCurrent ? "600" : "500"};` +
+          "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+        link.textContent = (c.pinned ? "📌 " : "") + (c.title || "New Chat");
+        link.title = c.officialShareUrl
+          ? `${c.title}\nShared backup ready (survives account switch)`
+          : `${c.title}`;
+
+        const pinBtn = document.createElement("button");
+        pinBtn.textContent = c.pinned ? "★" : "☆";
+        pinBtn.title = c.pinned ? "Unpin" : "Pin";
+        pinBtn.style.cssText = `border:none;background:transparent;color:${c.pinned ? "#facc15" : textMuted};cursor:pointer;font-size:13px;padding:2px 4px;`;
+        pinBtn.onclick = async (ev) => {
+          ev.stopPropagation();
+          try {
+            await apiFetch(`/api/chatgpt-chats/${encodeURIComponent(c.chatId)}/pin`, {
+              method: "POST",
+              body: JSON.stringify({ pinned: !c.pinned })
+            });
+            loadChats();
+          } catch (err) {
+            showNoticeToast(err.message || "Could not update pin.", true);
+          }
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "×";
+        delBtn.title = "Delete";
+        delBtn.style.cssText = `border:none;background:transparent;color:${textMuted};cursor:pointer;font-size:15px;padding:2px 4px;`;
+        delBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          showCustomDialog({
+            title: "Delete Chat",
+            message: `Remove "${c.title || "this chat"}" from your sidebar?`,
+            confirmText: "Delete",
+            cancelText: "Cancel",
+            danger: true,
+            onConfirm: async () => {
+              try {
+                await apiFetch(`/api/chatgpt-chats/${encodeURIComponent(c.chatId)}`, { method: "DELETE" });
+                loadChats();
+              } catch (err) {
+                showNoticeToast(err.message || "Failed to delete chat.", true);
+              }
+            }
+          });
+        };
+
+        row.appendChild(link);
+        row.appendChild(pinBtn);
+        row.appendChild(delBtn);
+        if (ROLE === "admin" && c.ownerEmail) {
+          row.title = `Owner: ${c.ownerEmail}`;
+        }
+        list.appendChild(row);
+      });
+    }
+    wrap.appendChild(list);
+
+    // Account footer
+    const foot = document.createElement("div");
+    foot.style.cssText = `padding:12px 14px;border-top:1px solid ${border};background:${bgCard};`;
+    const fName = document.createElement("div");
+    fName.style.cssText = `font-size:12.5px;font-weight:600;color:${textMain};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`;
+    fName.textContent = EMAIL || BRAND + " User";
+    const fSub = document.createElement("div");
+    fSub.style.cssText = `font-size:11px;color:${textMuted};margin-top:2px;`;
+    fSub.textContent = `${ROLE.toUpperCase()} · Auto-shared backup active`;
+    foot.appendChild(fName);
+    foot.appendChild(fSub);
+    wrap.appendChild(foot);
+
+    shadow.appendChild(wrap);
+  }
+
+  function applyChatIsolation(rule) {
+    const cfg = rule.chatIsolation;
+    if (!cfg || !cfg.enabled || !CHAT_HOST) return;
+    hideNativeChatSidebar();
+    installOfficialShareClipboardBridge();
+    if (!chatLoadedOnce) {
+      chatLoadedOnce = true;
+      renderChatSidebar();
+      loadChats();
+    } else if (!document.getElementById(CHAT_PANEL_ID)) {
+      renderChatSidebar();
+    }
+    autoTrackCurrentChat();
+    redirectToOfficialShareOnAccessError();
+  }
+
   // ---- Safe debounced runner (0% CPU idle) ----
   let isApplying = false;
   let scheduled = false;
@@ -859,6 +1289,7 @@
       for (const r of rules) {
         applyLogoReplace(r);
         applyFlowIsolation(r);
+        applyChatIsolation(r);
       }
     } finally {
       isApplying = false;
