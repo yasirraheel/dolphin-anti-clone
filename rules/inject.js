@@ -29,9 +29,12 @@
       style.id = id;
       (document.head || document.documentElement).appendChild(style);
     }
-    style.textContent = selectors
+    const css = selectors
       .map((s) => `${s} { display: none !important; visibility: hidden !important; }`)
       .join("\n");
+    if (style.textContent !== css) {
+      style.textContent = css;
+    }
   }
 
   // Pure DOM API (100% Trusted Types safe on YouTube, Google, ChatGPT, etc.)
@@ -117,26 +120,44 @@
     (document.body || document.documentElement).appendChild(host);
   }
 
+  let isApplying = false;
+  let scheduled = false;
+
   function applyAll() {
-    const rules = getMatchingRules();
-    if (!rules.length) return;
-    injectHideCss(rules);
-    for (const r of rules) {
-      if (r.title && document.title !== r.title) {
-        document.title = r.title;
+    if (isApplying) return;
+    isApplying = true;
+    try {
+      const rules = getMatchingRules();
+      if (!rules.length) return;
+      injectHideCss(rules);
+      for (const r of rules) {
+        if (r.title && document.title !== r.title) {
+          document.title = r.title;
+        }
+        applyLogoReplace(r);
+        applyOverlayBadge(r);
       }
-      applyLogoReplace(r);
-      applyOverlayBadge(r);
+    } finally {
+      isApplying = false;
     }
+  }
+
+  function scheduleApply() {
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(() => {
+      scheduled = false;
+      applyAll();
+    }, 150);
   }
 
   applyAll();
 
-  const observer = new MutationObserver(applyAll);
+  const observer = new MutationObserver(scheduleApply);
   if (document.documentElement) {
     observer.observe(document.documentElement, { childList: true, subtree: true });
   }
-  document.addEventListener("DOMContentLoaded", applyAll);
-  window.addEventListener("yt-navigate-finish", applyAll);
-  setInterval(applyAll, 1000);
+  document.addEventListener("DOMContentLoaded", scheduleApply);
+  window.addEventListener("yt-navigate-finish", scheduleApply);
+  setInterval(applyAll, 2000);
 })
