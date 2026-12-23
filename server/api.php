@@ -675,7 +675,7 @@ try {
         }
 
         // Prevent another user from claiming an already-owned project key
-        $ownerCheck = db()->prepare('SELECT id, user_id FROM flow_projects WHERE project_key = ? LIMIT 1');
+        $ownerCheck = db()->prepare('SELECT id, user_id, title FROM flow_projects WHERE project_key = ? LIMIT 1');
         $ownerCheck->execute([mb_substr($projectKey, 0, 190)]);
         $existing = $ownerCheck->fetch();
         if ($existing && (int)$existing['user_id'] !== (int)$user['id'] && ($user['role'] ?? 'user') !== 'admin') {
@@ -683,6 +683,23 @@ try {
         }
 
         $targetUserId = $existing ? (int)$existing['user_id'] : (int)$user['id'];
+        $isGenericTitle = $title === '' || strcasecmp($title, 'auto') === 0 || strcasecmp($title, 'Untitled Project') === 0 || stripos($title, 'Flow Project ') === 0;
+        if ($isGenericTitle) {
+            if ($existing && !empty($existing['title'])) {
+                $title = (string)$existing['title'];
+            } else {
+                $numStmt = db()->prepare('SELECT title FROM flow_projects WHERE user_id = ?');
+                $numStmt->execute([$targetUserId]);
+                $maxNum = 0;
+                foreach ($numStmt->fetchAll() as $row) {
+                    if (preg_match('/^Project\s+(\d+)$/i', trim((string)$row['title']), $tm)) {
+                        $n = (int)$tm[1];
+                        if ($n > $maxNum) $maxNum = $n;
+                    }
+                }
+                $title = 'Project ' . ($maxNum + 1);
+            }
+        }
         $stmt = db()->prepare(
             'INSERT INTO flow_projects (user_id, profile_id, project_key, title, url)
              VALUES (?, ?, ?, ?, ?)
@@ -695,7 +712,7 @@ try {
             $targetUserId,
             $profileId,
             mb_substr($projectKey, 0, 190),
-            mb_substr($title !== '' ? $title : 'Untitled Project', 0, 255),
+            mb_substr($title, 0, 255),
             mb_substr($url, 0, 1000),
         ]);
         json_response(['ok' => true, 'projectKey' => $projectKey, 'title' => $title]);

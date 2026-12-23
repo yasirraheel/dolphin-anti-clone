@@ -173,6 +173,82 @@
     setTimeout(() => { try { t.remove(); } catch (_) {} }, 4000);
   }
 
+  function showCustomDialog(opts) {
+    const old = document.getElementById("__ad_modal_host__");
+    if (old) old.remove();
+
+    const host = document.createElement("div");
+    host.id = "__ad_modal_host__";
+    host.style.cssText =
+      "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;" +
+      "background:rgba(0,0,0,0.62);font-family:'Segoe UI',sans-serif;";
+    const shadow = host.attachShadow({ mode: "open" });
+
+    const box = document.createElement("div");
+    box.style.cssText =
+      "width:min(420px,92vw);background:#1b1c20;border:1px solid #2c2f36;border-radius:10px;" +
+      "padding:22px 24px;color:#e6e8ec;box-shadow:0 18px 48px rgba(0,0,0,0.55);";
+
+    const title = document.createElement("div");
+    title.style.cssText = "font-size:16.5px;font-weight:700;color:#fff;margin-bottom:10px;";
+    title.textContent = opts.title || BRAND;
+    box.appendChild(title);
+
+    const msg = document.createElement("div");
+    msg.style.cssText = "font-size:14px;color:#b4b9c4;line-height:1.5;margin-bottom:20px;";
+    msg.textContent = opts.message || "";
+    box.appendChild(msg);
+
+    const btns = document.createElement("div");
+    btns.style.cssText = "display:flex;justify-content:flex-end;gap:10px;";
+
+    const close = () => { try { host.remove(); } catch (_) {} };
+    host.addEventListener("click", (ev) => { if (ev.target === host) close(); });
+
+    if (opts.cancelText !== false) {
+      const cancelBtn = document.createElement("button");
+      cancelBtn.textContent = opts.cancelText || "Cancel";
+      cancelBtn.style.cssText =
+        "height:38px;padding:0 16px;border-radius:6px;border:1px solid #2c2f36;" +
+        "background:#23252b;color:#e6e8ec;font-size:13.5px;font-weight:600;cursor:pointer;";
+      cancelBtn.onclick = close;
+      btns.appendChild(cancelBtn);
+    }
+
+    const okBtn = document.createElement("button");
+    okBtn.textContent = opts.confirmText || "OK";
+    okBtn.style.cssText =
+      `height:38px;padding:0 18px;border-radius:6px;border:none;font-size:13.5px;font-weight:600;cursor:pointer;` +
+      (opts.danger
+        ? "background:#dc2626;color:#fff;"
+        : "background:#2b7fff;color:#fff;");
+    okBtn.onclick = () => {
+      close();
+      if (typeof opts.onConfirm === "function") opts.onConfirm();
+    };
+    btns.appendChild(okBtn);
+
+    box.appendChild(btns);
+    shadow.appendChild(box);
+    (document.body || document.documentElement).appendChild(host);
+    okBtn.focus();
+  }
+
+  function getNextProjectTitle() {
+    const mine = ROLE === "admin"
+      ? cachedProjects.filter((p) => !p.ownerEmail || p.ownerEmail.toLowerCase() === EMAIL.toLowerCase())
+      : cachedProjects;
+    let maxNum = 0;
+    mine.forEach((p) => {
+      const m = String(p.title || "").trim().match(/^Project\s+(\d+)$/i);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxNum) maxNum = n;
+      }
+    });
+    return "Project " + (maxNum + 1);
+  }
+
   function isGenerationControl(el) {
     if (!el || el.disabled || el.closest("#" + FLOW_PANEL_ID)) return false;
     const wording = `${textOf(el)} ${el.getAttribute("data-testid") || ""}`;
@@ -237,7 +313,7 @@
     if (key.toLowerCase() === "new" || key.toLowerCase() === "create") return null;
     const rawTitle = document.title.replace(/\s*[-|–].*$/, "").trim();
     const pendingTitle = sessionStorage.getItem("__ad_pending_project_title__") || "";
-    const title = pendingTitle || (rawTitle && !/^google flow$/i.test(rawTitle) ? rawTitle : "Flow Project " + key.slice(0, 6));
+    const title = pendingTitle || (rawTitle && !/^google flow$/i.test(rawTitle) ? rawTitle : "auto");
     return { projectKey: key, title, url: location.href };
   }
 
@@ -387,9 +463,7 @@
       "height:40px;padding:0 20px;border-radius:6px;border:none;" +
       "background:#2b7fff;color:#fff;font-size:14px;font-weight:600;cursor:pointer;";
     newBtn.onclick = () => {
-      const name = prompt("Enter new project name (optional):");
-      if (name === null) return;
-      triggerNativeFlowCreate(name.trim());
+      triggerNativeFlowCreate(getNextProjectTitle());
     };
 
     actions.appendChild(refreshBtn);
@@ -431,9 +505,7 @@
       eb.style.cssText =
         "height:40px;padding:0 22px;border-radius:6px;border:none;background:#2b7fff;color:#fff;font-size:14px;font-weight:600;cursor:pointer;";
       eb.onclick = () => {
-        const name = prompt("Enter new project name (optional):");
-        if (name === null) return;
-        triggerNativeFlowCreate(name.trim());
+        triggerNativeFlowCreate(getNextProjectTitle());
       };
       empty.appendChild(et);
       empty.appendChild(es);
@@ -484,14 +556,22 @@
       delBtn.textContent = "Delete";
       delBtn.style.cssText =
         "height:36px;padding:0 14px;border-radius:5px;border:1px solid #6b2b2b;background:#2c1717;color:#f87171;font-size:13.5px;font-weight:600;cursor:pointer;";
-      delBtn.onclick = async () => {
-        if (!confirm("Delete this project from your list?")) return;
-        try {
-          await apiFetch("/api/flow-projects/" + proj.id, { method: "DELETE" });
-          loadAndRenderFlowProjects(headerHeight);
-        } catch (err) {
-          alert(err.message);
-        }
+      delBtn.onclick = () => {
+        showCustomDialog({
+          title: "Delete Project",
+          message: `Remove "${proj.title || "this project"}" from your list?`,
+          confirmText: "Delete",
+          cancelText: "Cancel",
+          danger: true,
+          onConfirm: async () => {
+            try {
+              await apiFetch("/api/flow-projects/" + proj.id, { method: "DELETE" });
+              loadAndRenderFlowProjects(headerHeight);
+            } catch (err) {
+              showNoticeToast(err.message || "Failed to delete project.", true);
+            }
+          }
+        });
       };
 
       row.appendChild(openBtn);
