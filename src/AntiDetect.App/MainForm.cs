@@ -284,7 +284,7 @@ public sealed class MainForm : Form
                     try
                     {
                         var sharedBookmarks = await _cloudSync.ListBookmarksAsync();
-                        BrowserLauncher.ApplySharedBookmarks(_storage.GetProfileDir(profile.Id), sharedBookmarks);
+                        BrowserLauncher.ApplySharedBookmarks(_storage.GetProfileDataDir(profile.Id), sharedBookmarks);
                     }
                     catch { }
                 }
