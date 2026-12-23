@@ -527,7 +527,11 @@
               <button type="button" class="btn btn-outline" id="btnRandomSeed">Randomize</button>
             </div>
           </label>
-          <label class="span-2">Start URL<input type="text" id="pStartUrl" placeholder="https://browserleaks.com/ip" /></label>
+          <label class="span-2">Start URL<input type="text" id="pStartUrl" placeholder="https://labs.google/fx/tools/flow" /></label>
+          <label class="span-2">Allowed Domains / URLs (one per line — leaves others blocked)
+            <textarea id="pAllowedUrls" rows="3" placeholder="labs.google&#10;google.com&#10;accounts.google.com"></textarea>
+            <span class="muted" style="font-size:11px;">Main domain allow karne se uske tamam subdomains aur sub-URLs automatically allowed ho jayenge. Baqi sab websites blocked!</span>
+          </label>
           <label class="span-2">Tags (comma separated)<input type="text" id="pTags" placeholder="fb, agency, vip" /></label>
           <label class="span-2">Notes<textarea id="pNotes" rows="2" placeholder="Account notes..."></textarea></label>
           <div class="span-2 cookies-box">

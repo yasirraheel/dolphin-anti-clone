@@ -315,6 +315,7 @@
     $("pCpuCores").value = profile ? (profile.cpuCores || 8) : 8;
     $("pSeed").value = profile ? profile.seed : Math.floor(10000 + Math.random() * 900000000);
     $("pStartUrl").value = profile ? (profile.startUrl || "") : (state.settings.defaultStartUrl || "https://browserleaks.com/ip");
+    $("pAllowedUrls").value = profile && Array.isArray(profile.allowedUrls) ? profile.allowedUrls.join("\n") : "";
     $("pTags").value = profile ? (profile.tags || []).join(", ") : "";
     $("pNotes").value = profile ? (profile.notes || "") : "";
     $("pCookies").value = "";
@@ -750,6 +751,7 @@
       cpuCores: Number($("pCpuCores").value) || 8,
       seed: Number($("pSeed").value) || Math.floor(10000 + Math.random() * 900000000),
       startUrl: $("pStartUrl").value.trim(),
+      allowedUrls: $("pAllowedUrls").value.split(/\r?\n/).map((u) => u.trim()).filter(Boolean),
       tags: $("pTags").value.split(",").map((t) => t.trim()).filter(Boolean),
       notes: $("pNotes").value.trim()
     };

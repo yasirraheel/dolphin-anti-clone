@@ -356,11 +356,13 @@ try {
 
         $profiles = array_map(static function (array $r): array {
             $tags = json_decode((string)($r['tags_json'] ?? '[]'), true);
+            $allowedUrls = json_decode((string)($r['allowed_urls_json'] ?? '[]'), true);
             return [
                 'id' => $r['id'],
                 'name' => $r['name'],
                 'notes' => $r['notes'] ?? '',
                 'tags' => is_array($tags) ? $tags : [],
+                'allowedUrls' => is_array($allowedUrls) ? array_values($allowedUrls) : [],
                 'folder' => $r['folder'],
                 'platform' => $r['platform'],
                 'platformVersion' => $r['platform_version'],
@@ -400,6 +402,10 @@ try {
             : (!empty($p['ownerUserId']) ? (int)$p['ownerUserId'] : (int)$user['id']);
 
         $tagsJson = json_encode(array_values(array_filter((array)($p['tags'] ?? []))));
+        $allowedUrlsJson = json_encode(array_values(array_filter(array_map(
+            static fn($u): string => trim((string)$u),
+            (array)($p['allowedUrls'] ?? [])
+        ))));
         $createdAt = gmdate('Y-m-d H:i:s');
         $lastLaunched = !empty($p['lastLaunchedAt'])
             ? gmdate('Y-m-d H:i:s', strtotime((string)$p['lastLaunchedAt']) ?: time())
@@ -407,14 +413,15 @@ try {
 
         $stmt = db()->prepare(
             'INSERT INTO profiles
-             (id, user_id, name, notes, tags_json, folder, platform, platform_version, browser_brand,
+             (id, user_id, name, notes, tags_json, allowed_urls_json, folder, platform, platform_version, browser_brand,
               cpu_cores, seed, timezone, language, country, start_url, proxy_id, proxy_override,
               last_launched_at, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                name = VALUES(name),
                notes = VALUES(notes),
                tags_json = VALUES(tags_json),
+               allowed_urls_json = VALUES(allowed_urls_json),
                folder = VALUES(folder),
                platform = VALUES(platform),
                platform_version = VALUES(platform_version),
@@ -435,6 +442,7 @@ try {
             (string)($p['name'] ?? 'Profile'),
             (string)($p['notes'] ?? ''),
             $tagsJson,
+            $allowedUrlsJson,
             (string)($p['folder'] ?? 'Default'),
             (string)($p['platform'] ?? 'windows'),
             (string)($p['platformVersion'] ?? '15.0.0'),

@@ -24,14 +24,15 @@ public sealed class CdpInjectorService
 
     public string RulesDirectory => Path.Combine(AppContext.BaseDirectory, "rules");
 
-    public void StartWatching(string profileId, int debugPort)
+    public void StartWatching(string profileId, int debugPort, List<string>? profileAllowedUrls = null)
     {
         if (debugPort <= 0) return;
         StopWatching(profileId);
 
         var cts = new CancellationTokenSource();
         _watchers[profileId] = cts;
-        _ = Task.Run(() => WatchLoopAsync(profileId, debugPort, cts.Token), cts.Token);
+        var allowedCopy = profileAllowedUrls != null ? new List<string>(profileAllowedUrls) : new List<string>();
+        _ = Task.Run(() => WatchLoopAsync(profileId, debugPort, allowedCopy, cts.Token), cts.Token);
     }
 
     public void StopWatching(string profileId)
@@ -79,7 +80,7 @@ public sealed class CdpInjectorService
         catch { }
     }
 
-    private async Task WatchLoopAsync(string profileId, int debugPort, CancellationToken ct)
+    private async Task WatchLoopAsync(string profileId, int debugPort, List<string> profileAllowedUrls, CancellationToken ct)
     {
         Log($"StartWatching profile={profileId} port={debugPort}");
         var configuredTargets = new ConcurrentDictionary<string, bool>();
@@ -104,9 +105,9 @@ public sealed class CdpInjectorService
                         var url = target.TryGetProperty("url", out var uEl) ? uEl.GetString() : "";
                         if (string.IsNullOrWhiteSpace(wsUrl) || string.IsNullOrWhiteSpace(id)) continue;
 
-                        // Cross-platform global URL allowlist + blocklist enforcement (works even on non-Admin Windows!)
+                        // Cross-platform URL allowlist + blocklist enforcement (per-profile takes priority over global)
                         var appSettings = _storage.LoadSettings();
-                        if (!string.IsNullOrWhiteSpace(url) && ShouldBlockUrl(url, appSettings))
+                        if (!string.IsNullOrWhiteSpace(url) && ShouldBlockUrl(url, appSettings, profileAllowedUrls))
                         {
                             await BlockTargetUrlAsync(wsUrl, ct);
                             Log($"URL blocked by policy: {url}");
@@ -254,7 +255,7 @@ public sealed class CdpInjectorService
         return "{}";
     }
 
-    private static bool ShouldBlockUrl(string url, AppSettings settings)
+    private static bool ShouldBlockUrl(string url, AppSettings settings, List<string>? profileAllowedUrls)
     {
         // Always allow safe internal pages & our own blocked screen
         if (url.StartsWith("about:", StringComparison.OrdinalIgnoreCase) ||
@@ -267,11 +268,18 @@ public sealed class CdpInjectorService
         if (IsUrlBlocked(url, settings.BlockedUrls))
             return true;
 
-        // 2. Whitelist / Allowlist mode: if admin configured ANY allowed domains/URLs, block everything else!
-        var allowed = (settings.AllowedUrls ?? new List<string>())
+        // 2. Whitelist / Allowlist mode: per-profile list overrides global list when non-empty
+        var profileClean = (profileAllowedUrls ?? new List<string>())
             .Select(x => (x ?? "").Trim())
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .ToList();
+
+        var allowed = profileClean.Count > 0
+            ? profileClean
+            : (settings.AllowedUrls ?? new List<string>())
+                .Select(x => (x ?? "").Trim())
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .ToList();
 
         if (allowed.Count == 0)
             return false;

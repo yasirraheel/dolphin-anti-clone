@@ -92,6 +92,9 @@ public sealed class BrowserProfile
     [JsonPropertyName("proxyOverride")]
     public string ProxyOverride { get; set; } = "";
 
+    [JsonPropertyName("allowedUrls")]
+    public List<string> AllowedUrls { get; set; } = new();
+
     [JsonPropertyName("debugPort")]
     public int DebugPort { get; set; }
 

@@ -144,7 +144,7 @@ public sealed class BrowserLauncher
             profile.LastLaunchedAt = DateTime.UtcNow;
 
             if (debugPort > 0)
-                _cdpInjector.StartWatching(profile.Id, debugPort);
+                _cdpInjector.StartWatching(profile.Id, debugPort, profile.AllowedUrls);
 
             ProfileStateChanged?.Invoke(profile.Id, true);
 

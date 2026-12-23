@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS profiles (
     start_url VARCHAR(500) NOT NULL DEFAULT 'https://browserleaks.com/ip',
     proxy_id VARCHAR(32) NULL,
     proxy_override VARCHAR(255) NOT NULL DEFAULT '',
+    allowed_urls_json TEXT NULL,
     last_launched_at DATETIME NULL,
     created_at DATETIME NOT NULL,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
