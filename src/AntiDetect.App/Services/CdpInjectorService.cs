@@ -153,7 +153,7 @@ public sealed class CdpInjectorService
         Log($"StopWatching profile={profileId}");
     }
 
-    private static async Task<bool> InjectIntoTargetAsync(string wsUrl, string script, bool registerNewDoc, List<CdpCookie>? pendingCookies, CancellationToken ct)
+    private async Task<bool> InjectIntoTargetAsync(string wsUrl, string script, bool registerNewDoc, List<CdpCookie>? pendingCookies, CancellationToken ct)
     {
         using var ws = new ClientWebSocket();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -172,16 +172,22 @@ public sealed class CdpInjectorService
             if (registerNewDoc)
             {
                 await SendCdpAndWaitAsync(ws, 1, "Page.enable", new { }, timeout.Token);
+                await SendCdpAndWaitAsync(ws, 4, "Page.setBypassCSP", new { enabled = true }, timeout.Token);
                 await SendCdpAndWaitAsync(ws, 2, "Page.addScriptToEvaluateOnNewDocument", new { source = script }, timeout.Token);
             }
 
-            await SendCdpAndWaitAsync(ws, 3, "Runtime.evaluate", new { expression = script, awaitPromise = false }, timeout.Token);
+            var evalReply = await SendCdpAndReadAsync(ws, 3, "Runtime.evaluate", new { expression = script, awaitPromise = false }, timeout.Token);
+            if (evalReply.Contains("\"exceptionDetails\""))
+            {
+                Log("JS EXCEPTION: " + (evalReply.Length > 300 ? evalReply[..300] : evalReply));
+            }
 
             await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            Log($"InjectIntoTarget error: {ex.Message}");
             return false;
         }
     }
