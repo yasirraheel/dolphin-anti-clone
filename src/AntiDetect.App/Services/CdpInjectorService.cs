@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using AntiDetect.App.Models;
 
 namespace AntiDetect.App.Services;
 
