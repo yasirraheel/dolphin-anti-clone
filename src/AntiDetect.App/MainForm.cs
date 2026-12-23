@@ -31,9 +31,9 @@ public sealed class MainForm : Form
         _launcher = launcher;
 
         Text = $"{_brandService.Current.AppName} — {_brandService.Current.Tagline}";
-        Width = 1360;
-        Height = 840;
-        MinimumSize = new Size(1024, 640);
+        Width = 1220;
+        Height = 740;
+        MinimumSize = new Size(960, 600);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = ColorTranslator.FromHtml(_brandService.Current.BgPrimary);
 

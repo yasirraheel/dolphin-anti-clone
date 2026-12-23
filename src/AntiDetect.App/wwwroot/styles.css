@@ -13,6 +13,7 @@
   --red: #ef4444;
   --amber: #f59e0b;
   --radius: 8px;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -224,15 +225,15 @@ input, select, textarea, button {
   height: 14px;
   color: var(--text-dim);
 }
-.search-box input {
+.search-box input[type="text"] {
   background: var(--bg-primary);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 7px 12px 7px 31px;
-  width: 240px;
+  padding: 7px 12px 7px 34px;
+  width: 260px;
   outline: none;
 }
-.search-box input:focus { border-color: var(--accent); }
+.search-box input[type="text"]:focus { border-color: var(--accent); }
 
 .select-input, input[type="text"], input[type="number"], input[type="password"], textarea {
   background: var(--bg-primary);
@@ -240,6 +241,19 @@ input, select, textarea, button {
   border-radius: var(--radius);
   padding: 7px 10px;
   outline: none;
+}
+input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  color-scheme: dark;
+}
+.select-input {
+  color-scheme: dark;
+}
+.search-box input[type="text"] {
+  padding-left: 34px;
 }
 .select-input.full { width: 100%; }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); }
