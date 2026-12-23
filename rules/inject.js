@@ -74,11 +74,18 @@
         '{ display:none !important; visibility:hidden !important; pointer-events:none !important; }'
       );
     }
-    // Pre-paint ChatGPT Isolated Sidebar Shield
+    // Pre-paint ChatGPT Isolated Sidebar Shield (exact native sidebar + temp chat + claim offer hiding)
     if (CHAT_HOST) {
       parts.push(
+        `aside:not(#${CHAT_PANEL_ID}), ` +
         `[data-testid*="sidebar" i]:not(#${CHAT_PANEL_ID}), ` +
-        `[data-ad-host-sidebar-hidden] { display:none !important; visibility:hidden !important; pointer-events:none !important; }`
+        `[id*="stage-slideover-sidebar"]:not(#${CHAT_PANEL_ID}), ` +
+        `[data-testid*="temporary-chat" i], ` +
+        `[data-testid*="temp-chat" i], ` +
+        `button[aria-label*="temporary chat" i], ` +
+        `[role="button"][aria-label*="temporary chat" i], ` +
+        `button[title*="temporary chat" i], ` +
+        `[data-ad-host-sidebar-hidden] { display:none !important; visibility:hidden !important; pointer-events:none !important; width:0 !important; }`
       );
     }
     const css = parts.join("\n");
@@ -893,21 +900,57 @@
     return "New Chat";
   }
 
+  function makeSvg(pathD, size = 16, fill = "none") {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("fill", fill);
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.8");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.style.display = "block";
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", pathD);
+    svg.appendChild(p);
+    return svg;
+  }
+
   function hideNativeChatSidebar() {
+    // 1. Hide any left-anchored host sidebar / nav container (even on / home with 0 chats!)
+    document.querySelectorAll("aside, nav, [data-testid*='sidebar' i], [id*='sidebar' i], [class*='sidebar' i], #stage-slideover-sidebar").forEach((el) => {
+      if (el.id === CHAT_PANEL_ID || el.id === CHAT_TOGGLE_ID || el.closest("#" + CHAT_PANEL_ID)) return;
+      if (el.querySelector?.("main, #prompt-textarea, textarea")) return;
+      const rect = el.getBoundingClientRect?.();
+      if (rect && rect.left <= 40 && rect.width >= 40 && rect.width <= 420 && rect.height >= 260) {
+        el.setAttribute("data-ad-host-sidebar-hidden", "1");
+      }
+    });
+
+    // 2. Fallback: walk up from any host /c/ link
     document.querySelectorAll('a[href*="/c/"]').forEach((a) => {
       if (a.closest("#" + CHAT_PANEL_ID)) return;
       let cur = a.parentElement;
-      let depth = 0;
-      while (cur && cur !== document.body && depth < 10) {
-        const tag = String(cur.tagName || "").toUpperCase();
-        const links = cur.querySelectorAll?.('a[href*="/c/"]').length || 0;
-        const hasMain = !!cur.querySelector?.("main, textarea, #prompt-textarea");
-        if (!hasMain && (tag === "NAV" || tag === "ASIDE" || cur.getAttribute("data-testid")?.toLowerCase().includes("sidebar")) && links >= 1) {
+      for (let d = 0; cur && cur !== document.body && d < 12; d++, cur = cur.parentElement) {
+        if (cur.id === CHAT_PANEL_ID || cur.closest("#" + CHAT_PANEL_ID)) continue;
+        if (cur.querySelector?.("main, #prompt-textarea, textarea")) continue;
+        const rect = cur.getBoundingClientRect?.();
+        if (rect && rect.left <= 40 && rect.width >= 180 && rect.width <= 520 && rect.height >= 260) {
           cur.setAttribute("data-ad-host-sidebar-hidden", "1");
           break;
         }
-        cur = cur.parentElement;
-        depth++;
+      }
+    });
+
+    // 3. Hide "Claim offer" & "Temporary chat" buttons
+    document.querySelectorAll("a, button, [role='button']").forEach((el) => {
+      if (el.closest("#" + CHAT_PANEL_ID)) return;
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+      const aria = String(el.getAttribute("aria-label") || el.getAttribute("title") || "").toLowerCase();
+      if (txt === "claim offer" || /temporary chat/.test(aria) || /temporary chat/.test(txt)) {
+        el.setAttribute("data-ad-host-sidebar-hidden", "1");
       }
     });
   }
@@ -1076,30 +1119,31 @@
   function renderChatSidebar() {
     if (!CHAT_HOST) return;
     const isLight = resolveChatTheme() === "light";
-    const bg = isLight ? "#ffffff" : "#151619";
-    const bgCard = isLight ? "#f3f4f6" : "#1e2026";
-    const bgActive = isLight ? "#e5e7eb" : "#262932";
-    const border = isLight ? "rgba(0,0,0,0.12)" : "#2c2f36";
-    const textMain = isLight ? "#18181b" : "#f3f4f6";
-    const textMuted = isLight ? "#52525b" : "#9aa0aa";
+    const bg = isLight ? "#f9f9f9" : "#171717";
+    const bgCard = isLight ? "#ffffff" : "#212121";
+    const bgActive = isLight ? "#e5e5e5" : "#2a2a2a";
+    const border = isLight ? "rgba(0,0,0,0.09)" : "rgba(255,255,255,0.09)";
+    const textMain = isLight ? "#171717" : "#ececec";
+    const textMuted = isLight ? "#6b7280" : "#9b9b9b";
 
+    // Floating open-sidebar button (ONLY visible when sidebar is collapsed)
     let toggleBtn = document.getElementById(CHAT_TOGGLE_ID);
     if (!toggleBtn) {
       toggleBtn = document.createElement("button");
       toggleBtn.id = CHAT_TOGGLE_ID;
-      toggleBtn.title = "Toggle Chats Sidebar";
-      toggleBtn.style.cssText =
-        "position:fixed;top:12px;left:12px;z-index:2147483601;width:36px;height:36px;border-radius:8px;" +
-        "border:1px solid #2c2f36;background:#1b1c20;color:#fff;font-size:16px;font-weight:700;cursor:pointer;" +
-        "display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.35);";
+      toggleBtn.title = "Open sidebar";
+      toggleBtn.appendChild(makeSvg("M4 6h16M4 12h16M4 18h16", 17));
       toggleBtn.onclick = () => {
-        chatSidebarOpen = !chatSidebarOpen;
+        chatSidebarOpen = true;
         renderChatSidebar();
       };
       (document.body || document.documentElement).appendChild(toggleBtn);
     }
-    toggleBtn.textContent = chatSidebarOpen ? "◀" : "☰";
-    toggleBtn.style.left = chatSidebarOpen ? "274px" : "12px";
+    toggleBtn.style.cssText =
+      `position:fixed;top:12px;left:12px;z-index:2147483601;width:34px;height:34px;border-radius:8px;` +
+      `border:1px solid ${border};background:${bgCard};color:${textMain};cursor:pointer;` +
+      `display:${chatSidebarOpen ? "none" : "flex"};align-items:center;justify-content:center;` +
+      `box-shadow:0 4px 14px rgba(0,0,0,0.28);`;
 
     let host = document.getElementById(CHAT_PANEL_ID);
     if (!host) {
@@ -1109,15 +1153,15 @@
       (document.body || document.documentElement).appendChild(host);
     }
     host.style.cssText =
-      `position:fixed;top:0;left:0;bottom:0;width:264px;z-index:2147483600;` +
+      `position:fixed;top:0;left:0;bottom:0;width:256px;z-index:2147483600;` +
       `display:${chatSidebarOpen ? "flex" : "none"};flex-direction:column;` +
       `background:${bg};border-right:1px solid ${border};color:${textMain};` +
-      `font-family:'Segoe UI',sans-serif;box-sizing:border-box;`;
+      `font-family:'Segoe UI',system-ui,sans-serif;box-sizing:border-box;`;
 
-    // Push main page slightly right when sidebar is open
-    const main = document.querySelector("main") || document.body;
-    if (main && main.tagName === "MAIN") {
-      main.style.paddingLeft = chatSidebarOpen ? "264px" : "";
+    // Cleanly shift main content right when sidebar is open
+    const main = document.querySelector("main");
+    if (main) {
+      main.style.paddingLeft = chatSidebarOpen ? "256px" : "";
     }
 
     const shadow = host.__adShadow;
@@ -1126,75 +1170,110 @@
     const wrap = document.createElement("div");
     wrap.style.cssText = "display:flex;flex-direction:column;height:100%;width:100%;box-sizing:border-box;";
 
-    // Header
+    // Header (clean monochrome SVG buttons, zero emojis)
     const head = document.createElement("div");
-    head.style.cssText = `padding:14px;border-bottom:1px solid ${border};display:flex;align-items:center;justify-content:space-between;gap:8px;`;
+    head.style.cssText = `padding:12px 12px 10px;border-bottom:1px solid ${border};display:flex;align-items:center;justify-content:space-between;gap:6px;`;
     const brand = document.createElement("div");
-    brand.style.cssText = "font-size:14.5px;font-weight:700;";
+    brand.style.cssText = `font-size:13.5px;font-weight:600;color:${textMain};letter-spacing:0.1px;`;
     brand.textContent = BRAND + " Chats";
 
+    const headBtns = document.createElement("div");
+    headBtns.style.cssText = "display:flex;align-items:center;gap:4px;";
+
     const themeBtn = document.createElement("button");
-    themeBtn.textContent = chatThemeMode === "light" ? "☀" : (chatThemeMode === "dark" ? "🌙" : "🖥");
-    themeBtn.title = `Theme: ${chatThemeMode} (click to switch)`;
-    themeBtn.style.cssText = `width:30px;height:30px;border-radius:6px;border:1px solid ${border};background:${bgCard};color:${textMain};cursor:pointer;font-size:13px;`;
+    themeBtn.title = `Theme: ${chatThemeMode}`;
+    themeBtn.style.cssText = `width:30px;height:30px;border-radius:7px;border:1px solid transparent;background:transparent;color:${textMuted};cursor:pointer;display:flex;align-items:center;justify-content:center;`;
+    themeBtn.appendChild(makeSvg(
+      chatThemeMode === "light"
+        ? "M12 3v1m0 16v1m9-9h-1M4 12H3m15.36-6.36-.71.71M6.34 17.66l-.71.71m12.73 0-.71-.71M6.34 6.34l-.71-.71M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"
+        : "M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z",
+      15
+    ));
+    themeBtn.onmouseenter = () => { themeBtn.style.background = bgActive; themeBtn.style.color = textMain; };
+    themeBtn.onmouseleave = () => { themeBtn.style.background = "transparent"; themeBtn.style.color = textMuted; };
     themeBtn.onclick = () => {
       chatThemeMode = chatThemeMode === "dark" ? "light" : (chatThemeMode === "light" ? "system" : "dark");
       try { localStorage.setItem("__ad_chat_theme_mode__", chatThemeMode); } catch (_) {}
       renderChatSidebar();
     };
+
+    const collapseBtn = document.createElement("button");
+    collapseBtn.title = "Close sidebar";
+    collapseBtn.style.cssText = `width:30px;height:30px;border-radius:7px;border:1px solid transparent;background:transparent;color:${textMuted};cursor:pointer;display:flex;align-items:center;justify-content:center;`;
+    collapseBtn.appendChild(makeSvg("M3 5h18v14H3V5zm6 0v14M15 9l-3 3 3 3", 15));
+    collapseBtn.onmouseenter = () => { collapseBtn.style.background = bgActive; collapseBtn.style.color = textMain; };
+    collapseBtn.onmouseleave = () => { collapseBtn.style.background = "transparent"; collapseBtn.style.color = textMuted; };
+    collapseBtn.onclick = () => {
+      chatSidebarOpen = false;
+      renderChatSidebar();
+    };
+
+    headBtns.appendChild(themeBtn);
+    headBtns.appendChild(collapseBtn);
     head.appendChild(brand);
-    head.appendChild(themeBtn);
+    head.appendChild(headBtns);
     wrap.appendChild(head);
 
     // New Chat button
     const newWrap = document.createElement("div");
-    newWrap.style.cssText = "padding:12px 12px 6px;";
+    newWrap.style.cssText = "padding:10px 10px 6px;";
     const newBtn = document.createElement("button");
-    newBtn.textContent = "+ New Chat";
     newBtn.style.cssText =
-      "width:100%;height:38px;border-radius:7px;border:none;background:#2b7fff;color:#fff;" +
-      "font-size:13.5px;font-weight:600;cursor:pointer;";
+      `width:100%;height:36px;border-radius:8px;border:1px solid ${border};background:${bgCard};color:${textMain};` +
+      `font-size:13px;font-weight:500;cursor:pointer;display:flex;align-items:center;gap:8px;padding:0 12px;box-sizing:border-box;`;
+    newBtn.appendChild(makeSvg("M12 5v14M5 12h14", 15));
+    const nTxt = document.createElement("span");
+    nTxt.textContent = "New chat";
+    newBtn.appendChild(nTxt);
+    newBtn.onmouseenter = () => { newBtn.style.background = bgActive; };
+    newBtn.onmouseleave = () => { newBtn.style.background = bgCard; };
     newBtn.onclick = () => { location.href = "https://chatgpt.com/"; };
     newWrap.appendChild(newBtn);
     wrap.appendChild(newWrap);
 
     // Chat list
     const list = document.createElement("div");
-    list.style.cssText = "flex:1;overflow-y:auto;padding:8px 10px;display:flex;flex-direction:column;gap:4px;";
+    list.style.cssText = "flex:1;overflow-y:auto;padding:6px 8px;display:flex;flex-direction:column;gap:2px;";
     const curId = currentChatIdFromUrl();
 
     if (!API || !TOKEN) {
       const m = document.createElement("div");
-      m.style.cssText = `padding:12px;font-size:12.5px;color:#f87171;`;
+      m.style.cssText = "padding:12px;font-size:12.5px;color:#f87171;";
       m.textContent = "Sign in inside AntiDetect desktop app to sync your chats.";
       list.appendChild(m);
     } else if (!cachedChats.length) {
       const m = document.createElement("div");
-      m.style.cssText = `padding:18px 12px;font-size:12.5px;color:${textMuted};text-align:center;`;
-      m.textContent = "No saved chats yet. Start a new chat!";
+      m.style.cssText = `padding:24px 12px;font-size:12.5px;color:${textMuted};text-align:center;`;
+      m.textContent = "No chats yet";
       list.appendChild(m);
     } else {
       cachedChats.forEach((c) => {
         const row = document.createElement("div");
         const isCurrent = c.chatId === curId;
         row.style.cssText =
-          `display:flex;align-items:center;gap:6px;padding:8px 9px;border-radius:7px;cursor:pointer;` +
-          `background:${isCurrent ? bgActive : "transparent"};border:1px solid ${isCurrent ? border : "transparent"};`;
+          `display:flex;align-items:center;gap:4px;padding:7px 8px;border-radius:7px;cursor:pointer;` +
+          `background:${isCurrent ? bgActive : "transparent"};`;
+        row.onmouseenter = () => { if (!isCurrent) row.style.background = bgActive; };
+        row.onmouseleave = () => { if (!isCurrent) row.style.background = "transparent"; };
 
         const link = document.createElement("a");
         link.href = `/c/${encodeURIComponent(c.chatId)}`;
         link.style.cssText =
-          `flex:1;min-width:0;text-decoration:none;color:${textMain};font-size:13px;font-weight:${isCurrent ? "600" : "500"};` +
+          `flex:1;min-width:0;text-decoration:none;color:${textMain};font-size:13px;font-weight:${isCurrent ? "600" : "400"};` +
           "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
-        link.textContent = (c.pinned ? "📌 " : "") + (c.title || "New Chat");
+        link.textContent = c.title || "New Chat";
         link.title = c.officialShareUrl
-          ? `${c.title}\nShared backup ready (survives account switch)`
+          ? `${c.title}\nShared backup ready`
           : `${c.title}`;
 
         const pinBtn = document.createElement("button");
-        pinBtn.textContent = c.pinned ? "★" : "☆";
         pinBtn.title = c.pinned ? "Unpin" : "Pin";
-        pinBtn.style.cssText = `border:none;background:transparent;color:${c.pinned ? "#facc15" : textMuted};cursor:pointer;font-size:13px;padding:2px 4px;`;
+        pinBtn.style.cssText = `border:none;background:transparent;color:${c.pinned ? textMain : textMuted};cursor:pointer;padding:3px;border-radius:4px;display:flex;align-items:center;opacity:${c.pinned ? "1" : "0.55"};`;
+        pinBtn.appendChild(makeSvg(
+          "M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z",
+          13,
+          c.pinned ? "currentColor" : "none"
+        ));
         pinBtn.onclick = async (ev) => {
           ev.stopPropagation();
           try {
@@ -1209,9 +1288,11 @@
         };
 
         const delBtn = document.createElement("button");
-        delBtn.textContent = "×";
         delBtn.title = "Delete";
-        delBtn.style.cssText = `border:none;background:transparent;color:${textMuted};cursor:pointer;font-size:15px;padding:2px 4px;`;
+        delBtn.style.cssText = `border:none;background:transparent;color:${textMuted};cursor:pointer;padding:3px;border-radius:4px;display:flex;align-items:center;opacity:0.55;`;
+        delBtn.appendChild(makeSvg("M18 6L6 18M6 6l12 12", 13));
+        delBtn.onmouseenter = () => { delBtn.style.color = "#f87171"; delBtn.style.opacity = "1"; };
+        delBtn.onmouseleave = () => { delBtn.style.color = textMuted; delBtn.style.opacity = "0.55"; };
         delBtn.onclick = (ev) => {
           ev.stopPropagation();
           showCustomDialog({
@@ -1234,9 +1315,7 @@
         row.appendChild(link);
         row.appendChild(pinBtn);
         row.appendChild(delBtn);
-        if (ROLE === "admin" && c.ownerEmail) {
-          row.title = `Owner: ${c.ownerEmail}`;
-        }
+        if (ROLE === "admin" && c.ownerEmail) row.title = `Owner: ${c.ownerEmail}`;
         list.appendChild(row);
       });
     }
@@ -1244,13 +1323,13 @@
 
     // Account footer
     const foot = document.createElement("div");
-    foot.style.cssText = `padding:12px 14px;border-top:1px solid ${border};background:${bgCard};`;
+    foot.style.cssText = `padding:12px 14px;border-top:1px solid ${border};background:${bg};`;
     const fName = document.createElement("div");
-    fName.style.cssText = `font-size:12.5px;font-weight:600;color:${textMain};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`;
+    fName.style.cssText = `font-size:12.5px;font-weight:500;color:${textMain};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`;
     fName.textContent = EMAIL || BRAND + " User";
     const fSub = document.createElement("div");
     fSub.style.cssText = `font-size:11px;color:${textMuted};margin-top:2px;`;
-    fSub.textContent = `${ROLE.toUpperCase()} · Auto-shared backup active`;
+    fSub.textContent = ROLE.toUpperCase();
     foot.appendChild(fName);
     foot.appendChild(fSub);
     wrap.appendChild(foot);

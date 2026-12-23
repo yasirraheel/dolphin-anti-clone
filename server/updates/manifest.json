@@ -2,11 +2,11 @@
     "appSha256":  "",
     "engineVersion":  "148.0.7778.215",
     "appVersion":  "1.0.0",
-    "releaseNotes":  "Global ChatGPT isolated sidebar (pin/delete/theme), auto official share backup, and account-change fallback",
-    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-12.zip",
+    "releaseNotes":  "Fully hide native ChatGPT sidebar/Claim offer/Temp chat; replace emojis with crisp monochrome SVG icons",
+    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-13.zip",
     "engineSha256":  "",
-    "rulesVersion":  "12",
+    "rulesVersion":  "13",
     "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.0.zip",
     "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "27C13E7021267F0E90E22381EF8D95696CBED6EDAC27A67672F635D672AF0F4F"
+    "rulesSha256":  "21CDA8EDBEDDFA6F33BDC351FB1690F6117A6453DF352F38DA13129C5BB3E9B5"
 }
