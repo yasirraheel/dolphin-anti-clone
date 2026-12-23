@@ -186,12 +186,13 @@ try {
     // Global Policies (GET = any authenticated user; POST = admin only)
     if ($method === 'GET' && $route === 'policies') {
         require_auth();
-        $row = db()->query('SELECT lock_devtools, block_extensions, blocked_urls_json, updated_at FROM global_policies WHERE id = 1 LIMIT 1')->fetch();
+        $row = db()->query('SELECT lock_devtools, block_extensions, blocked_urls_json, default_start_url, updated_at FROM global_policies WHERE id = 1 LIMIT 1')->fetch();
         if (!$row) {
             json_response([
                 'lockDevTools' => true,
                 'blockExtensions' => true,
                 'blockedUrls' => ['chrome://extensions', 'chrome://extensions/*'],
+                'defaultStartUrl' => '',
                 'updatedAt' => gmdate('c'),
             ]);
         }
@@ -200,6 +201,7 @@ try {
             'lockDevTools' => (bool)$row['lock_devtools'],
             'blockExtensions' => (bool)$row['block_extensions'],
             'blockedUrls' => is_array($urls) ? array_values($urls) : [],
+            'defaultStartUrl' => (string)($row['default_start_url'] ?? ''),
             'updatedAt' => gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$row['updated_at']) ?: time()),
         ]);
     }
@@ -209,44 +211,53 @@ try {
         $body = json_input();
         $lockDev = !empty($body['lockDevTools']) ? 1 : 0;
         $blockExt = !empty($body['blockExtensions']) ? 1 : 0;
+        $defaultStartUrl = trim((string)($body['defaultStartUrl'] ?? ''));
         $urls = array_values(array_filter(array_map(
             static fn($u): string => trim((string)$u),
             (array)($body['blockedUrls'] ?? [])
         )));
         $urlsJson = json_encode($urls, JSON_UNESCAPED_UNICODE);
         $stmt = db()->prepare(
-            'INSERT INTO global_policies (id, lock_devtools, block_extensions, blocked_urls_json)
-             VALUES (1, ?, ?, ?)
+            'INSERT INTO global_policies (id, lock_devtools, block_extensions, blocked_urls_json, default_start_url)
+             VALUES (1, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                lock_devtools = VALUES(lock_devtools),
                block_extensions = VALUES(block_extensions),
-               blocked_urls_json = VALUES(blocked_urls_json)'
+               blocked_urls_json = VALUES(blocked_urls_json),
+               default_start_url = VALUES(default_start_url)'
         );
-        $stmt->execute([$lockDev, $blockExt, $urlsJson]);
+        $stmt->execute([$lockDev, $blockExt, $urlsJson, $defaultStartUrl]);
         json_response([
             'ok' => true,
             'lockDevTools' => (bool)$lockDev,
             'blockExtensions' => (bool)$blockExt,
             'blockedUrls' => $urls,
+            'defaultStartUrl' => $defaultStartUrl,
         ]);
     }
 
-    // Admin: List Users
+    // Admin: List Users (includes assignedProfileIds)
     if ($method === 'GET' && $route === 'admin/users') {
         require_admin();
         $rows = db()->query('SELECT id, email, display_name, role, totp_enabled, created_at FROM users ORDER BY id ASC')->fetchAll();
+        $assignRows = db()->query('SELECT user_id, profile_id FROM user_profiles')->fetchAll();
+        $assignMap = [];
+        foreach ($assignRows as $ar) {
+            $assignMap[(int)$ar['user_id']][] = $ar['profile_id'];
+        }
         $users = array_map(static fn(array $u): array => [
             'id' => (int)$u['id'],
             'email' => $u['email'],
             'displayName' => $u['display_name'] ?? '',
             'role' => $u['role'] ?? 'user',
             'totpEnabled' => (bool)$u['totp_enabled'],
+            'assignedProfileIds' => array_values(array_unique($assignMap[(int)$u['id']] ?? [])),
             'createdAt' => gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$u['created_at']) ?: time()),
         ], $rows);
         json_response(['users' => $users]);
     }
 
-    // Admin: Create User
+    // Admin: Create User (+ optional assignedProfileIds)
     if ($method === 'POST' && $route === 'admin/users') {
         require_admin();
         $body = json_input();
@@ -254,6 +265,7 @@ try {
         $password = (string)($body['password'] ?? '');
         $name = trim((string)($body['displayName'] ?? ''));
         $role = ($body['role'] ?? 'user') === 'admin' ? 'admin' : 'user';
+        $assignedIds = array_values(array_filter(array_map('strval', (array)($body['assignedProfileIds'] ?? []))));
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             json_response(['error' => 'Valid email address is required.'], 400);
@@ -272,24 +284,54 @@ try {
         $stmt = db()->prepare('INSERT INTO users (email, password_hash, display_name, role) VALUES (?, ?, ?, ?)');
         $stmt->execute([$email, $hash, mb_substr($name, 0, 120), $role]);
         $newId = (int)db()->lastInsertId();
-        json_response(['ok' => true, 'user' => ['id' => $newId, 'email' => $email, 'displayName' => $name, 'role' => $role]], 201);
+
+        if ($assignedIds) {
+            $ins = db()->prepare('INSERT IGNORE INTO user_profiles (user_id, profile_id) VALUES (?, ?)');
+            foreach ($assignedIds as $pid) {
+                $ins->execute([$newId, $pid]);
+            }
+        }
+        json_response(['ok' => true, 'user' => ['id' => $newId, 'email' => $email, 'displayName' => $name, 'role' => $role, 'assignedProfileIds' => $assignedIds]], 201);
     }
 
-    // Profiles: List (admin can pass ?userId=X to manage any user, or default to own)
+    // Admin: Update assigned profiles for an existing user
+    if ($method === 'POST' && preg_match('#^admin/users/(\d+)/profiles$#', $route, $m)) {
+        require_admin();
+        $targetUserId = (int)$m[1];
+        $body = json_input();
+        $assignedIds = array_values(array_filter(array_map('strval', (array)($body['assignedProfileIds'] ?? []))));
+
+        db()->prepare('DELETE FROM user_profiles WHERE user_id = ?')->execute([$targetUserId]);
+        if ($assignedIds) {
+            $ins = db()->prepare('INSERT IGNORE INTO user_profiles (user_id, profile_id) VALUES (?, ?)');
+            foreach ($assignedIds as $pid) {
+                $ins->execute([$targetUserId, $pid]);
+            }
+        }
+        json_response(['ok' => true, 'userId' => $targetUserId, 'assignedProfileIds' => $assignedIds]);
+    }
+
+    // Profiles: List (admin sees ALL profiles; user sees ONLY assigned profiles)
     if ($method === 'GET' && $route === 'profiles') {
         $user = require_auth();
-        $targetUserId = (int)$user['id'];
-        if (($user['role'] ?? 'user') === 'admin' && !empty($_GET['userId'])) {
-            $targetUserId = (int)$_GET['userId'];
+        if (($user['role'] ?? 'user') === 'admin') {
+            $stmt = db()->query(
+                'SELECT p.*, COALESCE(c.cookie_count, 0) AS cookie_count, c.updated_at AS cookies_updated_at
+                 FROM profiles p
+                 LEFT JOIN profile_cookies c ON c.user_id = p.user_id AND c.profile_id = p.id
+                 ORDER BY p.created_at DESC'
+            );
+        } else {
+            $stmt = db()->prepare(
+                'SELECT p.*, COALESCE(c.cookie_count, 0) AS cookie_count, c.updated_at AS cookies_updated_at
+                 FROM profiles p
+                 LEFT JOIN profile_cookies c ON c.user_id = p.user_id AND c.profile_id = p.id
+                 WHERE p.user_id = ?
+                    OR EXISTS (SELECT 1 FROM user_profiles up WHERE up.user_id = ? AND up.profile_id = p.id)
+                 ORDER BY p.created_at DESC'
+            );
+            $stmt->execute([(int)$user['id'], (int)$user['id']]);
         }
-        $stmt = db()->prepare(
-            'SELECT p.*, COALESCE(c.cookie_count, 0) AS cookie_count, c.updated_at AS cookies_updated_at
-             FROM profiles p
-             LEFT JOIN profile_cookies c ON c.user_id = p.user_id AND c.profile_id = p.id
-             WHERE p.user_id = ?
-             ORDER BY p.created_at DESC'
-        );
-        $stmt->execute([$targetUserId]);
         $rows = $stmt->fetchAll();
 
         $profiles = array_map(static function (array $r): array {
@@ -394,7 +436,7 @@ try {
         json_response(['ok' => true]);
     }
 
-    // Profile Cookies: Upload (encrypted blob)
+    // Profile Cookies: Upload (encrypted blob — admin or assigned user)
     if ($method === 'POST' && preg_match('#^profiles/([^/]+)/cookies$#', $route, $m)) {
         $user = require_auth();
         $body = json_input();
@@ -405,11 +447,21 @@ try {
             json_response(['error' => 'encryptedPayload is required.'], 400);
         }
 
-        // Ensure profile exists for this user
-        $check = db()->prepare('SELECT id FROM profiles WHERE user_id = ? AND id = ? LIMIT 1');
-        $check->execute([(int)$user['id'], $m[1]]);
-        if (!$check->fetch()) {
-            json_response(['error' => 'Profile not found on server. Save profile first.'], 404);
+        // Resolve profile owner (central pool: admin OR assigned user)
+        if (($user['role'] ?? 'user') === 'admin') {
+            $check = db()->prepare('SELECT user_id FROM profiles WHERE id = ? LIMIT 1');
+            $check->execute([$m[1]]);
+        } else {
+            $check = db()->prepare(
+                'SELECT p.user_id FROM profiles p
+                 WHERE p.id = ? AND (p.user_id = ? OR EXISTS (SELECT 1 FROM user_profiles up WHERE up.user_id = ? AND up.profile_id = p.id))
+                 LIMIT 1'
+            );
+            $check->execute([$m[1], (int)$user['id'], (int)$user['id']]);
+        }
+        $owner = $check->fetch();
+        if (!$owner) {
+            json_response(['error' => 'Profile not found or not assigned to you.'], 404);
         }
 
         $stmt = db()->prepare(
@@ -419,20 +471,28 @@ try {
                encrypted_payload = VALUES(encrypted_payload),
                cookie_count = VALUES(cookie_count)'
         );
-        $stmt->execute([(int)$user['id'], $m[1], $payload, $count]);
+        $stmt->execute([(int)$owner['user_id'], $m[1], $payload, $count]);
         json_response(['ok' => true, 'cookieCount' => $count]);
     }
 
-    // Profile Cookies: Download (encrypted blob)
+    // Profile Cookies: Download (encrypted blob — admin or assigned user)
     if ($method === 'GET' && preg_match('#^profiles/([^/]+)/cookies$#', $route, $m)) {
         $user = require_auth();
-        $stmt = db()->prepare(
-            'SELECT encrypted_payload, cookie_count, updated_at
-             FROM profile_cookies
-             WHERE user_id = ? AND profile_id = ?
-             LIMIT 1'
-        );
-        $stmt->execute([(int)$user['id'], $m[1]]);
+        if (($user['role'] ?? 'user') === 'admin') {
+            $stmt = db()->prepare(
+                'SELECT encrypted_payload, cookie_count, updated_at FROM profile_cookies WHERE profile_id = ? ORDER BY updated_at DESC LIMIT 1'
+            );
+            $stmt->execute([$m[1]]);
+        } else {
+            $stmt = db()->prepare(
+                'SELECT c.encrypted_payload, c.cookie_count, c.updated_at
+                 FROM profile_cookies c
+                 JOIN profiles p ON p.user_id = c.user_id AND p.id = c.profile_id
+                 WHERE c.profile_id = ? AND (p.user_id = ? OR EXISTS (SELECT 1 FROM user_profiles up WHERE up.user_id = ? AND up.profile_id = p.id))
+                 ORDER BY c.updated_at DESC LIMIT 1'
+            );
+            $stmt->execute([$m[1], (int)$user['id'], (int)$user['id']]);
+        }
         $row = $stmt->fetch();
         if (!$row) {
             json_response(['encryptedPayload' => null, 'cookieCount' => 0]);

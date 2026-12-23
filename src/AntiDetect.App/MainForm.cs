@@ -268,6 +268,17 @@ public sealed class MainForm : Form
                     : proxies.FirstOrDefault(p => p.Id == profile.ProxyId);
                 var appSettings = _storage.LoadSettings();
 
+                // Pull latest global policies from server on every launch so Admin changes apply remotely immediately
+                if (_cloudSync.IsAuthenticated)
+                {
+                    try
+                    {
+                        appSettings = await _cloudSync.FetchAndApplyGlobalPoliciesAsync(appSettings);
+                        _policyService.Apply(appSettings);
+                    }
+                    catch { }
+                }
+
                 var (ok, message, debugPort) = _launcher.Launch(profile, proxy, appSettings);
                 if (!ok)
                     throw new InvalidOperationException(message);
@@ -401,6 +412,8 @@ public sealed class MainForm : Form
                 current.LockDevTools = incoming.LockDevTools;
                 current.BlockExtensions = incoming.BlockExtensions;
                 current.BlockedUrls = incoming.BlockedUrls ?? new List<string>();
+                if (!string.IsNullOrWhiteSpace(incoming.DefaultStartUrl))
+                    current.DefaultStartUrl = incoming.DefaultStartUrl.Trim();
                 _storage.SaveSettings(current);
 
                 if (_cloudSync.IsAuthenticated && _cloudSync.IsAdmin)
@@ -432,9 +445,23 @@ public sealed class MainForm : Form
                 var password = payload.GetProperty("password").GetString() ?? "";
                 var displayName = payload.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "";
                 var role = payload.TryGetProperty("role", out var rEl) ? rEl.GetString() ?? "user" : "user";
-                var created = await _cloudSync.AdminCreateUserAsync(email, password, displayName, role);
+                var assigned = payload.TryGetProperty("assignedProfileIds", out var apEl)
+                    ? apEl.Deserialize<List<string>>() ?? new List<string>()
+                    : new List<string>();
+                var created = await _cloudSync.AdminCreateUserAsync(email, password, displayName, role, assigned);
                 var users = await _cloudSync.AdminListUsersAsync();
                 return new { user = created, users };
+            }
+
+            case "adminAssignProfiles":
+            {
+                var userId = payload.GetProperty("userId").GetInt32();
+                var assigned = payload.TryGetProperty("assignedProfileIds", out var apEl)
+                    ? apEl.Deserialize<List<string>>() ?? new List<string>()
+                    : new List<string>();
+                await _cloudSync.AdminAssignProfilesAsync(userId, assigned);
+                var users = await _cloudSync.AdminListUsersAsync();
+                return new { ok = true, users };
             }
 
             case "syncGlobalPolicies":

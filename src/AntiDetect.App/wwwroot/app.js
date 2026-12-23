@@ -504,33 +504,77 @@
 
   async function loadAdminUsers() {
     const el = $("adminUsersList");
+    const assignBox = $("uAssignProfilesBox");
+    if (assignBox) {
+      assignBox.innerHTML = state.profiles.length
+        ? state.profiles.map((p) => `
+            <label style="flex-direction:row;align-items:center;gap:7px;cursor:pointer;color:var(--text-main);">
+              <input type="checkbox" class="u-create-prof-check" value="${escapeHtml(p.id)}" />
+              <span>${escapeHtml(p.name)}</span>
+            </label>
+          `).join("")
+        : '<span class="muted">No profiles created yet.</span>';
+    }
     if (!el) return;
     try {
       const res = await callHost("adminListUsers");
       const users = res.users || [];
-      el.innerHTML = users.map((u) => `
-        <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border-subtle);">
-          <span><strong style="color:#fff;">${escapeHtml(u.email)}</strong> ${u.displayName ? "(" + escapeHtml(u.displayName) + ")" : ""}</span>
-          <span class="tag-chip">${escapeHtml((u.role || "user").toUpperCase())}</span>
-        </div>
-      `).join("") || "No users yet.";
+      el.innerHTML = users.map((u) => {
+        const assignedSet = new Set(u.assignedProfileIds || []);
+        const isUserAdmin = (u.role || "user") === "admin";
+        const profChecks = state.profiles.map((p) => `
+          <label style="flex-direction:row;align-items:center;gap:5px;cursor:pointer;font-size:11.5px;color:var(--text-muted);">
+            <input type="checkbox" class="u-assign-check" data-uid="${u.id}" value="${escapeHtml(p.id)}" ${assignedSet.has(p.id) ? "checked" : ""} />
+            <span>${escapeHtml(p.name)}</span>
+          </label>
+        `).join("");
+        return `
+          <div style="padding:10px 0;border-bottom:1px solid var(--border-subtle);">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span><strong style="color:#fff;">${escapeHtml(u.email)}</strong> ${u.displayName ? "(" + escapeHtml(u.displayName) + ")" : ""}</span>
+              <span class="tag-chip">${escapeHtml((u.role || "user").toUpperCase())}</span>
+            </div>
+            ${!isUserAdmin && state.profiles.length ? `
+              <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px;">
+                ${profChecks}
+                <button class="btn btn-sm btn-outline" data-save-assign="${u.id}">Save Access</button>
+              </div>
+            ` : isUserAdmin ? '<div class="muted" style="margin-top:4px;font-size:11px;">Full access to all profiles & policies</div>' : ""}
+          </div>
+        `;
+      }).join("") || "No users yet.";
     } catch (err) {
       el.textContent = err.message;
     }
   }
 
+  $("adminUsersList").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-save-assign]");
+    if (!btn) return;
+    const userId = Number(btn.dataset.saveAssign);
+    const ids = Array.from(document.querySelectorAll(`.u-assign-check[data-uid="${userId}"]:checked`))
+      .map((cb) => cb.value);
+    try {
+      await callHost("adminAssignProfiles", { userId, assignedProfileIds: ids });
+      toast("Profile access updated!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
   $("btnAdminCreateUser").addEventListener("click", async () => {
+    const assignedProfileIds = Array.from(document.querySelectorAll(".u-create-prof-check:checked"))
+      .map((cb) => cb.value);
     try {
       await callHost("adminCreateUser", {
         displayName: $("uDisplayName").value.trim(),
         email: $("uEmail").value.trim(),
         password: $("uPassword").value,
-        role: $("uRole").value
+        role: $("uRole").value,
+        assignedProfileIds
       });
       $("uDisplayName").value = "";
       $("uEmail").value = "";
       $("uPassword").value = "";
-      toast("User created!", "success");
+      toast("User created with assigned profiles!", "success");
       loadAdminUsers();
     } catch (err) { toast(err.message, "error"); }
   });
@@ -963,7 +1007,8 @@
       const res = await callHost("applyPolicies", {
         lockDevTools: $("sLockDevTools").checked,
         blockExtensions: $("sBlockExtensions").checked,
-        blockedUrls
+        blockedUrls,
+        defaultStartUrl: $("sDefaultStartUrl").value.trim()
       });
       state.settings = res.settings || state.settings;
       state.policyStatus = res.policyStatus || state.policyStatus;

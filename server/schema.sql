@@ -18,7 +18,17 @@ CREATE TABLE IF NOT EXISTS global_policies (
     lock_devtools TINYINT(1) NOT NULL DEFAULT 1,
     block_extensions TINYINT(1) NOT NULL DEFAULT 1,
     blocked_urls_json TEXT NOT NULL,
+    default_start_url VARCHAR(500) NOT NULL DEFAULT '',
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_profiles (
+    user_id BIGINT UNSIGNED NOT NULL,
+    profile_id VARCHAR(32) NOT NULL,
+    assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, profile_id),
+    INDEX idx_up_profile (profile_id),
+    CONSTRAINT fk_up_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT IGNORE INTO global_policies (id, lock_devtools, block_extensions, blocked_urls_json)

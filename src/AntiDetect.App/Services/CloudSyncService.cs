@@ -92,6 +92,11 @@ public sealed class CloudSyncService
             current.BlockExtensions = be.GetBoolean();
         if (root.TryGetProperty("blockedUrls", out var bu) && bu.ValueKind == JsonValueKind.Array)
             current.BlockedUrls = bu.Deserialize<List<string>>() ?? new List<string>();
+        if (root.TryGetProperty("defaultStartUrl", out var dsu) && dsu.ValueKind == JsonValueKind.String)
+        {
+            var val = dsu.GetString() ?? "";
+            if (!string.IsNullOrWhiteSpace(val)) current.DefaultStartUrl = val;
+        }
         _storage.SaveSettings(current);
         return current;
     }
@@ -103,7 +108,8 @@ public sealed class CloudSyncService
         {
             lockDevTools = settings.LockDevTools,
             blockExtensions = settings.BlockExtensions,
-            blockedUrls = settings.BlockedUrls ?? new List<string>()
+            blockedUrls = settings.BlockedUrls ?? new List<string>(),
+            defaultStartUrl = settings.DefaultStartUrl ?? ""
         }, Session!.Token);
         _storage.SaveSettings(settings);
         return JsonDocument.Parse(res).RootElement.Clone();
@@ -117,7 +123,7 @@ public sealed class CloudSyncService
         return doc.RootElement.GetProperty("users").Clone();
     }
 
-    public async Task<JsonElement> AdminCreateUserAsync(string email, string password, string displayName, string role)
+    public async Task<JsonElement> AdminCreateUserAsync(string email, string password, string displayName, string role, List<string>? assignedProfileIds = null)
     {
         EnsureAuth();
         var res = await PostAsync(ApiBaseUrl, "/api/admin/users", new
@@ -125,10 +131,20 @@ public sealed class CloudSyncService
             email,
             password,
             displayName,
-            role
+            role,
+            assignedProfileIds = assignedProfileIds ?? new List<string>()
         }, Session!.Token);
         using var doc = JsonDocument.Parse(res);
         return doc.RootElement.GetProperty("user").Clone();
+    }
+
+    public async Task AdminAssignProfilesAsync(int userId, List<string> assignedProfileIds)
+    {
+        EnsureAuth();
+        await PostAsync(ApiBaseUrl, $"/api/admin/users/{userId}/profiles", new
+        {
+            assignedProfileIds
+        }, Session!.Token);
     }
 
     public async Task<List<BrowserProfile>> AdminListProfilesForUserAsync(int userId)
