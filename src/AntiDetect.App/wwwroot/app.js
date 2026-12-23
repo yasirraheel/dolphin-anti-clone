@@ -1106,9 +1106,15 @@
       applyGates();
 
       if (state.cloudAuth && state.cloudAuth.authenticated) {
-        callHost("syncGlobalPolicies").then((p) => {
-          if (p && p.settings) state.settings = p.settings;
-          if (p && p.policyStatus) state.policyStatus = p.policyStatus;
+        callHost("cloudSyncPull").then((sync) => {
+          if (sync) {
+            state.profiles = sync.profiles || state.profiles;
+            state.proxies = sync.proxies || state.proxies;
+            if (sync.settings) state.settings = sync.settings;
+            if (sync.policyStatus) state.policyStatus = sync.policyStatus;
+            renderProfiles();
+            renderProxies();
+          }
         }).catch(() => {});
       }
 

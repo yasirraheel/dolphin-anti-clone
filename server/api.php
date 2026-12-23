@@ -343,6 +343,16 @@ try {
             $stmt->execute([(int)$user['id'], (int)$user['id']]);
         }
         $rows = $stmt->fetchAll();
+        // Deduplicate by profile id (keeps central pool clean if an old row exists under multiple user_ids)
+        $seen = [];
+        $uniqueRows = [];
+        foreach ($rows as $r) {
+            if (!isset($seen[$r['id']])) {
+                $seen[$r['id']] = true;
+                $uniqueRows[] = $r;
+            }
+        }
+        $rows = $uniqueRows;
 
         $profiles = array_map(static function (array $r): array {
             $tags = json_decode((string)($r['tags_json'] ?? '[]'), true);
@@ -372,15 +382,22 @@ try {
         json_response(['profiles' => $profiles]);
     }
 
-    // Profiles: Save (upsert) — admin only
+    // Profiles: Save (upsert by id — admin editing ANY profile updates it in-place, never duplicates)
     if ($method === 'POST' && $route === 'profiles/save') {
         $user = require_admin();
         $p = json_input();
-        $targetUserId = !empty($p['ownerUserId']) ? (int)$p['ownerUserId'] : (int)$user['id'];
         $id = trim((string)($p['id'] ?? ''));
         if ($id === '') {
             json_response(['error' => 'Profile id is required.'], 400);
         }
+
+        // Preserve original owner if profile already exists
+        $existingStmt = db()->prepare('SELECT user_id FROM profiles WHERE id = ? ORDER BY user_id ASC LIMIT 1');
+        $existingStmt->execute([$id]);
+        $existingRow = $existingStmt->fetch();
+        $targetUserId = $existingRow
+            ? (int)$existingRow['user_id']
+            : (!empty($p['ownerUserId']) ? (int)$p['ownerUserId'] : (int)$user['id']);
 
         $tagsJson = json_encode(array_values(array_filter((array)($p['tags'] ?? []))));
         $createdAt = gmdate('Y-m-d H:i:s');
