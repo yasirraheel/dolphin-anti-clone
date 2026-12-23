@@ -10,6 +10,7 @@ namespace AntiDetect.App.Services;
 public sealed class CdpInjectorService
 {
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
+    private readonly HttpClient _apiHttp = new() { Timeout = TimeSpan.FromSeconds(12) };
     private readonly StorageService _storage;
     private readonly BrandService _brand;
     private readonly CookieService _cookies;
@@ -147,7 +148,7 @@ public sealed class CdpInjectorService
                 Log($"Loop wait: {ex.Message}");
             }
 
-            var delayMs = (DateTime.UtcNow - startedAt).TotalSeconds < 12 ? 200 : 1000;
+            var delayMs = (DateTime.UtcNow - startedAt).TotalSeconds < 12 ? 200 : 400;
             try { await Task.Delay(delayMs, ct); } catch { break; }
         }
         Log($"StopWatching profile={profileId}");
@@ -176,11 +177,14 @@ public sealed class CdpInjectorService
                 await SendCdpAndWaitAsync(ws, 2, "Page.addScriptToEvaluateOnNewDocument", new { source = script }, timeout.Token);
             }
 
-            var evalReply = await SendCdpAndReadAsync(ws, 3, "Runtime.evaluate", new { expression = script, awaitPromise = false }, timeout.Token);
+            var evalReply = await SendCdpAndReadAsync(ws, 3, "Runtime.evaluate", new { expression = "window.__adCdpBridgeActive = true;\n" + script, awaitPromise = false }, timeout.Token);
             if (evalReply.Contains("\"exceptionDetails\""))
             {
                 Log("JS EXCEPTION: " + (evalReply.Length > 300 ? evalReply[..300] : evalReply));
             }
+
+            // Drain CSP-proof API bridge queue from page and fulfill via C# HttpClient
+            await DrainApiBridgeQueueAsync(ws, timeout.Token);
 
             await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
             return true;
@@ -189,6 +193,72 @@ public sealed class CdpInjectorService
         {
             Log($"InjectIntoTarget error: {ex.Message}");
             return false;
+        }
+    }
+
+    private async Task DrainApiBridgeQueueAsync(ClientWebSocket ws, CancellationToken ct)
+    {
+        try
+        {
+            var token = _cloudSync.Session?.Token ?? "";
+            var apiBase = _cloudSync.ApiBaseUrl.TrimEnd('/');
+            if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(apiBase)) return;
+
+            var drainReply = await SendCdpAndReadAsync(
+                ws, 50, "Runtime.evaluate",
+                new { expression = "JSON.stringify((window.__adApiQueue || []).splice(0, 8))", returnByValue = true },
+                ct);
+
+            using var doc = JsonDocument.Parse(drainReply);
+            if (!doc.RootElement.TryGetProperty("result", out var r1) ||
+                !r1.TryGetProperty("result", out var r2) ||
+                !r2.TryGetProperty("value", out var valEl) ||
+                valEl.ValueKind != JsonValueKind.String)
+                return;
+
+            var queueJson = valEl.GetString();
+            if (string.IsNullOrWhiteSpace(queueJson) || queueJson == "[]") return;
+
+            using var itemsDoc = JsonDocument.Parse(queueJson);
+            var seq = 60;
+            foreach (var item in itemsDoc.RootElement.EnumerateArray())
+            {
+                var id = item.GetProperty("id").GetString() ?? "";
+                var method = item.GetProperty("method").GetString() ?? "GET";
+                var path = item.GetProperty("path").GetString() ?? "";
+                var body = item.TryGetProperty("body", out var bEl) ? bEl.GetString() ?? "" : "";
+                if (string.IsNullOrWhiteSpace(id) || !path.StartsWith("/api/")) continue;
+
+                int status = 500;
+                string respText = "{\"error\":\"Bridge request failed\"}";
+                try
+                {
+                    using var req = new HttpRequestMessage(new HttpMethod(method), apiBase + path);
+                    req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+                    if (!string.IsNullOrEmpty(body) && (method == "POST" || method == "PUT" || method == "PATCH"))
+                        req.Content = new StringContent(body, Encoding.UTF8, "application/json");
+
+                    using var resp = await _apiHttp.SendAsync(req, ct);
+                    status = (int)resp.StatusCode;
+                    respText = await resp.Content.ReadAsStringAsync(ct);
+                }
+                catch (Exception ex)
+                {
+                    respText = JsonSerializer.Serialize(new { error = ex.Message });
+                }
+
+                var jsId = JsonSerializer.Serialize(id);
+                var jsText = JsonSerializer.Serialize(respText);
+                await SendCdpAndWaitAsync(
+                    ws, seq++, "Runtime.evaluate",
+                    new { expression = $"window.__adApiResolve && window.__adApiResolve({jsId}, {status}, {jsText});" },
+                    ct);
+                Log($"API bridge {method} {path} -> {status}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"API bridge err: {ex.Message}");
         }
     }
 

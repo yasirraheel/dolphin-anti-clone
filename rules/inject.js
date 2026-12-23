@@ -423,13 +423,57 @@
     return { projectKey: key, title, url: location.href };
   }
 
+  // ---- CSP-Proof CDP API Bridge (bypasses strict connect-src CSP on ChatGPT, etc.) ----
+  window.__adApiQueue = window.__adApiQueue || [];
+  window.__adApiPending = window.__adApiPending || {};
+  window.__adApiSeq = window.__adApiSeq || 1;
+  window.__adApiResolve = function (id, status, text) {
+    const p = window.__adApiPending[id];
+    if (!p) return;
+    delete window.__adApiPending[id];
+    let data = {};
+    try { data = JSON.parse(text || "{}"); } catch (_) {}
+    if (status >= 200 && status < 300) p.resolve(data);
+    else p.reject(new Error(data.error || ("HTTP " + status)));
+  };
+
+  function cdpApiFetch(path, opts) {
+    return new Promise((resolve, reject) => {
+      const id = String(window.__adApiSeq++);
+      const timer = setTimeout(() => {
+        if (window.__adApiPending[id]) {
+          delete window.__adApiPending[id];
+          reject(new Error("API bridge timeout"));
+        }
+      }, 15000);
+      window.__adApiPending[id] = {
+        resolve: (d) => { clearTimeout(timer); resolve(d); },
+        reject: (e) => { clearTimeout(timer); reject(e); }
+      };
+      window.__adApiQueue.push({
+        id,
+        method: String((opts && opts.method) || "GET").toUpperCase(),
+        path: String(path),
+        body: (opts && opts.body) ? String(opts.body) : ""
+      });
+    });
+  }
+
   async function apiFetch(path, opts) {
     if (!API || !TOKEN) throw new Error("Please sign in inside AntiDetect desktop app.");
+    if (window.__adCdpBridgeActive || CHAT_HOST) {
+      return cdpApiFetch(path, opts);
+    }
     const headers = Object.assign({ "Content-Type": "application/json", Authorization: "Bearer " + TOKEN }, (opts && opts.headers) || {});
-    const resp = await fetch(API + path, Object.assign({}, opts, { headers }));
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.error || ("HTTP " + resp.status));
-    return data;
+    try {
+      const resp = await fetch(API + path, Object.assign({}, opts, { headers }));
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || ("HTTP " + resp.status));
+      return data;
+    } catch (err) {
+      if (window.__adCdpBridgeActive) return cdpApiFetch(path, opts);
+      throw err;
+    }
   }
 
   async function autoTrackCurrentProject() {

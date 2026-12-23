@@ -2,11 +2,11 @@
     "appSha256":  "",
     "engineVersion":  "148.0.7778.215",
     "appVersion":  "1.0.0",
-    "releaseNotes":  "Fix document_start null appendChild crash so native ChatGPT sidebar stays permanently hidden \u0026 chats save on every load/refresh",
-    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-14.zip",
+    "releaseNotes":  "CSP-proof C# CDP API Bridge so ChatGPT \u0026 Flow API calls work 100% regardless of browser CSP",
+    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-15.zip",
     "engineSha256":  "",
-    "rulesVersion":  "14",
+    "rulesVersion":  "15",
     "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.0.zip",
     "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "8CEFB6D30B42188DB406CE2853AD2CF89CED2C673821CF67EF3A364E6F591AB5"
+    "rulesSha256":  "8CB1D6087C1A309506281EE63886BA1B701978C213430235D013456C077B993A"
 }
