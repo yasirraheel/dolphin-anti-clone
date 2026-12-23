@@ -29,8 +29,8 @@ public sealed class AppSettings
     public bool LockDevTools { get; set; } = false;
 
     [JsonPropertyName("blockExtensions")]
-    public bool BlockExtensions { get; set; } = false;
+    public bool BlockExtensions { get; set; } = true;
 
     [JsonPropertyName("blockedUrls")]
-    public List<string> BlockedUrls { get; set; } = new();
+    public List<string> BlockedUrls { get; set; } = new() { "chrome://extensions", "chrome://extensions/*" };
 }
