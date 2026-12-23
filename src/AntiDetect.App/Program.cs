@@ -18,6 +18,9 @@ internal static class Program
         var cdpInjector = new CdpInjectorService(storageService, brandService, cookieService);
         var launcher = new BrowserLauncher(storageService, cdpInjector);
 
+        // Ensure default search engine (Google) & HTTPS upgrades are always active for ungoogled-chromium
+        policyService.Apply(storageService.LoadSettings());
+
         Application.ApplicationExit += (_, _) =>
         {
             cdpInjector.StopAll();

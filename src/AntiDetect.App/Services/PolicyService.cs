@@ -48,6 +48,14 @@ public sealed class PolicyService
                     urlKey?.SetValue((i + 1).ToString(), blockedUrls[i], RegistryValueKind.String);
             }
 
+            // Default search engine & HTTPS-first (fixes ungoogled-chromium treating "muse ai" as http://muse%20ai)
+            root.SetValue("DefaultSearchProviderEnabled", 1, RegistryValueKind.DWord);
+            root.SetValue("DefaultSearchProviderName", "Google", RegistryValueKind.String);
+            root.SetValue("DefaultSearchProviderKeyword", "google.com", RegistryValueKind.String);
+            root.SetValue("DefaultSearchProviderSearchURL", "https://www.google.com/search?q={searchTerms}", RegistryValueKind.String);
+            root.SetValue("DefaultSearchProviderSuggestURL", "https://www.google.com/complete/search?output=chrome&q={searchTerms}", RegistryValueKind.String);
+            root.SetValue("HttpsUpgradesEnabled", 1, RegistryValueKind.DWord);
+
             return (true, "Chromium enterprise policies updated.");
         }
         catch (Exception ex)
