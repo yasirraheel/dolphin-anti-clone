@@ -933,7 +933,9 @@
 
   function currentChatIdFromUrl() {
     const m = location.pathname.match(/\/c\/([A-Za-z0-9_-]+)/);
-    return (m && m[1] && CHAT_ID_RE.test(m[1])) ? m[1] : "";
+    const id = (m && m[1]) ? m[1] : "";
+    if (!id || /^local-/i.test(id) || /^(?:new|draft|temp)$/i.test(id) || !CHAT_ID_RE.test(id)) return "";
+    return id;
   }
 
   function detectChatTitle(chatId) {

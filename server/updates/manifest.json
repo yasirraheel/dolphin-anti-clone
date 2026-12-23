@@ -2,11 +2,11 @@
     "appSha256":  "",
     "engineVersion":  "148.0.7778.215",
     "appVersion":  "1.0.0",
-    "releaseNotes":  "CSP-proof C# CDP API Bridge so ChatGPT \u0026 Flow API calls work 100% regardless of browser CSP",
-    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-15.zip",
+    "releaseNotes":  "Ignore temporary local-chatgpt URLs so only the real ChatGPT-generated chat title is saved (no duplicates)",
+    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-16.zip",
     "engineSha256":  "",
-    "rulesVersion":  "15",
+    "rulesVersion":  "16",
     "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.0.zip",
     "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "8CB1D6087C1A309506281EE63886BA1B701978C213430235D013456C077B993A"
+    "rulesSha256":  "86A610EE4ACA1E25BF9BC7CF43CA27D65F8AE9ACCD6EA498E90A1EB224F8182B"
 }

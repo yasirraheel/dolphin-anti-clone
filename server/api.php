@@ -798,8 +798,8 @@ try {
         $officialShareUrl = trim((string)($body['officialShareUrl'] ?? ''));
         $profileId = !empty($body['profileId']) ? trim((string)$body['profileId']) : null;
 
-        if ($chatId === '' || !preg_match('/^[A-Za-z0-9_-]{4,120}$/', $chatId)) {
-            json_response(['error' => 'Valid chatId is required.'], 400);
+        if ($chatId === '' || !preg_match('/^[A-Za-z0-9_-]{8,120}$/', $chatId) || stripos($chatId, 'local-') === 0) {
+            json_response(['error' => 'Valid non-temporary chatId is required.'], 400);
         }
         if ($url === '') $url = 'https://chatgpt.com/c/' . $chatId;
         if ($officialShareUrl !== '' && !preg_match('#^https://(?:chatgpt\.com|chat\.openai\.com)/share/[A-Za-z0-9_-]+#i', $officialShareUrl)) {
