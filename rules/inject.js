@@ -52,7 +52,7 @@
     }
 
     const parts = [
-      "[data-ad-credit-banner-hidden], [data-ad-signout-hidden], [data-ad-help-signing-hidden], [data-ad-native-project-hidden] { display:none !important; visibility:hidden !important; pointer-events:none !important; }"
+      "[data-ad-credit-banner-hidden], [data-ad-signout-hidden], [data-ad-help-signing-hidden], [data-ad-native-project-hidden], [data-ad-agent-hidden] { display:none !important; visibility:hidden !important; pointer-events:none !important; }"
     ];
     if (selectors.length) {
       parts.push(selectors.map((s) => `${s} { display: none !important; visibility: hidden !important; }`).join("\n"));
@@ -608,12 +608,79 @@
     }
   }
 
+  function disableFlowAgentAndSidePanel() {
+    if (!FLOW_HOST) return;
+    const now = Date.now();
+    const agentRe = /\b(?:turn\s+(?:off|on)|disable|enable)\s+(?:flow\s+)?agent\b|\bflow\s+agent\b|\bagent\s+mode\b/i;
+    const agentOnRe = /\b(?:turn\s+off|disable)\s+(?:flow\s+)?agent\b/i;
+    const sideOpenRe = /\b(?:use|open|show)\s+side\s+panel\b/i;
+    const sideCloseRe = /\b(?:close|exit|hide|collapse)\s+side\s+panel\b/i;
+
+    document.querySelectorAll("button, [role='switch'], [role='button'], [role='checkbox'], input[type='checkbox']").forEach((el) => {
+      if (el.closest?.("#" + FLOW_PANEL_ID) || el.closest?.("#__ad_modal_host__")) return;
+      const label = [
+        el.getAttribute("aria-label"),
+        el.getAttribute("title"),
+        el.getAttribute("data-tooltip"),
+        el.getAttribute("data-testid"),
+        el.textContent
+      ].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+      if (!label) return;
+
+      if (sideCloseRe.test(label)) {
+        const last = Number(el.dataset.adSideClosedAt || 0);
+        if (now - last > 1500) {
+          el.dataset.adSideClosedAt = String(now);
+          try { el.click(); } catch (_) {}
+        }
+        el.setAttribute("data-ad-agent-hidden", "1");
+        return;
+      }
+
+      if (sideOpenRe.test(label)) {
+        el.setAttribute("data-ad-agent-hidden", "1");
+        return;
+      }
+
+      if (agentRe.test(label)) {
+        const checked = el.getAttribute("aria-checked") === "true"
+          || el.getAttribute("aria-pressed") === "true"
+          || /^(?:checked|on|active)$/i.test(String(el.getAttribute("data-state") || ""))
+          || el.checked === true
+          || agentOnRe.test(label);
+
+        if (checked) {
+          const last = Number(el.dataset.adAgentToggledAt || 0);
+          if (now - last > 1500) {
+            el.dataset.adAgentToggledAt = String(now);
+            try { el.click(); } catch (_) {}
+          }
+          // Wait briefly for toggle to settle, then hide permanently
+          setTimeout(() => {
+            try { el.setAttribute("data-ad-agent-hidden", "1"); } catch (_) {}
+          }, 250);
+        } else {
+          el.setAttribute("data-ad-agent-hidden", "1");
+        }
+      }
+    });
+
+    // Also hide floating tooltips for Flow Agent / Use side panel
+    document.querySelectorAll("[role='tooltip']").forEach((tip) => {
+      const t = (tip.textContent || "").trim();
+      if (agentRe.test(t) || sideOpenRe.test(t)) {
+        tip.setAttribute("data-ad-agent-hidden", "1");
+      }
+    });
+  }
+
   function applyFlowIsolation(rule) {
     const cfg = rule.flowIsolation;
     if (!cfg || !cfg.enabled) return;
     const headerHeight = Number(cfg.headerHeight || 64);
 
     hideNativeHomeProjects();
+    disableFlowAgentAndSidePanel();
     installGenerationCreditGuard();
     watchGenerationFailures();
     autoTrackCurrentProject();

@@ -2,11 +2,11 @@
     "appSha256":  "",
     "engineVersion":  "148.0.7778.215",
     "appVersion":  "1.0.0",
-    "releaseNotes":  "Custom modal dialogs (no native alert/confirm/prompt) + auto Project 1, 2, 3 per user",
-    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-5.zip",
+    "releaseNotes":  "Force Flow Agent mode permanently OFF \u0026 hide toggle + auto-close and hide side panel",
+    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-6.zip",
     "engineSha256":  "",
-    "rulesVersion":  "5",
+    "rulesVersion":  "6",
     "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.0.zip",
     "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "D49D1ED42903F61390AF7D71E991416C791636B299E6CDFD2BABAD1D6A7A381D"
+    "rulesSha256":  "D55F3458DF30505F00BF95538FC58F4B3CD3EBAE29BF780C99287BB85A9DC746"
 }
