@@ -135,10 +135,14 @@
     return px ? `${px.protocol.toUpperCase()} · ${px.host}:${px.port}` : "No proxy";
   }
 
-  function osBadgeLabel(platform) {
-    if (platform === "macos") return "MAC";
-    if (platform === "linux") return "LNX";
-    return "WIN";
+  function osIconSvg(platform) {
+    if (platform === "macos") {
+      return `<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>`;
+    }
+    if (platform === "linux") {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><circle cx="9.5" cy="10" r="1" fill="currentColor"/><circle cx="14.5" cy="10" r="1" fill="currentColor"/></svg>`;
+    }
+    return `<svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12"><path d="M3 5.5l7.4-1v7.1H3V5.5zm8.6-1.2L21 3v8.6h-9.4V4.3zM3 12.8h7.4v7.1L3 18.9v-6.1zm8.6 0H21V21l-9.4-1.3v-6.9z"/></svg>`;
   }
 
   function escapeHtml(str) {
@@ -180,10 +184,10 @@
             <td class="col-check"><input type="checkbox" class="row-check" data-id="${escapeHtml(p.id)}" ${checked} /></td>
             <td>
               <div class="profile-name-cell">
-                <span class="os-badge">${osBadgeLabel(p.platform)}</span>
+                <span class="os-badge" title="${escapeHtml(p.platform || "windows")}">${osIconSvg(p.platform)}</span>
                 <div>
                   <div class="profile-title">${escapeHtml(p.name)}</div>
-                  <div class="profile-sub">${escapeHtml(p.browserBrand)} · seed ${p.seed}</div>
+                  <div class="profile-sub">${escapeHtml(p.browserBrand)} · #${p.seed}</div>
                 </div>
               </div>
             </td>
@@ -192,19 +196,36 @@
                 <span class="sdot"></span>${running ? "Running" : "Ready"}
               </span>
             </td>
-            <td>${escapeHtml(getProxyLabel(p))}</td>
+            <td>
+              <span class="proxy-cell ${p.proxyId || p.proxyOverride ? "has-proxy" : ""}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="12" height="12"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+                ${escapeHtml(getProxyLabel(p))}
+              </span>
+            </td>
             <td>${tagsHtml || '<span class="profile-sub">—</span>'}</td>
-            <td class="notes-cell" title="${escapeHtml(p.notes)}">${escapeHtml(p.notes) || "—"}</td>
-            <td>${escapeHtml(p.country || "US")} · ${escapeHtml(p.language || "en-US")}</td>
+            <td class="notes-cell" title="${escapeHtml(p.notes)}">${escapeHtml(p.notes) || '<span class="profile-sub">—</span>'}</td>
+            <td><span class="locale-cell">${escapeHtml(p.country || "US")} · ${escapeHtml(p.language || "en-US")}</span></td>
             <td class="col-actions">
               <div class="row-actions">
-                <button class="btn btn-sm ${running ? "btn-stop" : "btn-success"}" data-action="${running ? "stop" : "start"}" data-id="${escapeHtml(p.id)}">
-                  ${running ? "Stop" : "Start"}
+                <button class="btn-launch ${running ? "is-running" : ""}" data-action="${running ? "stop" : "start"}" data-id="${escapeHtml(p.id)}">
+                  ${running
+                    ? '<svg viewBox="0 0 24 24" fill="currentColor" width="10" height="10"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Stop</span>'
+                    : '<svg viewBox="0 0 24 24" fill="currentColor" width="10" height="10"><path d="M7 5.5v13l11-6.5-11-6.5z"/></svg><span>Start</span>'}
                 </button>
-                <button class="btn btn-sm btn-ghost" data-action="edit" data-id="${escapeHtml(p.id)}" title="Edit">Edit</button>
-                <button class="btn btn-sm btn-ghost" data-action="duplicate" data-id="${escapeHtml(p.id)}" title="Duplicate">Copy</button>
-                <button class="btn btn-sm btn-ghost" data-action="folder" data-id="${escapeHtml(p.id)}" title="Open data folder">Dir</button>
-                <button class="btn btn-sm btn-ghost" data-action="delete" data-id="${escapeHtml(p.id)}" title="Delete">Del</button>
+                <div class="action-icons">
+                  <button class="row-icon-btn" data-action="edit" data-id="${escapeHtml(p.id)}" title="Edit profile">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                  </button>
+                  <button class="row-icon-btn" data-action="duplicate" data-id="${escapeHtml(p.id)}" title="Duplicate profile">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  </button>
+                  <button class="row-icon-btn" data-action="folder" data-id="${escapeHtml(p.id)}" title="Open data folder">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+                  </button>
+                  <button class="row-icon-btn danger" data-action="delete" data-id="${escapeHtml(p.id)}" title="Delete profile">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+                  </button>
+                </div>
               </div>
             </td>
           </tr>
