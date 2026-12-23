@@ -187,91 +187,15 @@ public sealed class BrowserLauncher
     }
 
     /// <summary>
-    /// Configures Google as default search engine & HTTPS upgrades in the profile's own Preferences JSON
-    /// (works in ungoogled-chromium without Administrator privileges or Registry policies).
+    /// Previously wrote default_search_provider_data into Preferences, which triggered Chromium's
+    /// Secure Preferences tamper check ("Chrome reset these settings: Default Search Engine (DSE)").
+    /// Default Search Engine should be set via Enterprise Policy (HKLM/HKCU\Software\Policies\Chromium)
+    /// during installation (Phase 4) or in chrome://settings/searchEngines.
     /// </summary>
     private static void EnsureProfileDefaults(string profileDir)
     {
-        try
-        {
-            var defaultDir = Path.Combine(profileDir, "Default");
-            Directory.CreateDirectory(defaultDir);
-            var prefsPath = Path.Combine(defaultDir, "Preferences");
-
-            var root = new System.Text.Json.Nodes.JsonObject();
-            if (File.Exists(prefsPath))
-            {
-                try
-                {
-                    if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(prefsPath)) is System.Text.Json.Nodes.JsonObject existing)
-                        root = existing;
-                }
-                catch { }
-            }
-
-            // Set Google as default search engine (prepopulate_id=0 prevents ungoogled-chromium overriding it to "No Search")
-            root["default_search_provider_data"] = new System.Text.Json.Nodes.JsonObject
-            {
-                ["template_url_data"] = new System.Text.Json.Nodes.JsonObject
-                {
-                    ["short_name"] = "Google",
-                    ["keyword"] = "google.com",
-                    ["url"] = "https://www.google.com/search?q={searchTerms}",
-                    ["suggestions_url"] = "https://www.google.com/complete/search?output=chrome&q={searchTerms}",
-                    ["favicon_url"] = "https://www.google.com/favicon.ico",
-                    ["prepopulate_id"] = 0,
-                    ["safe_for_autoreplace"] = false,
-                    ["is_active"] = 1,
-                    ["id"] = 2
-                }
-            };
-
-            if (root["default_search_provider"] == null)
-            {
-                root["default_search_provider"] = new System.Text.Json.Nodes.JsonObject
-                {
-                    ["enabled"] = true
-                };
-            }
-
-            File.WriteAllText(prefsPath, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = false }));
-
-            // Fix ungoogled-chromium's built-in "No Search" (http://{searchTerms}) row in Default\Web Data
-            PatchWebDataSearchEngine(defaultDir);
-        }
-        catch
-        {
-            // Do not block launch if preferences file is temporarily locked
-        }
-    }
-
-    private static void PatchWebDataSearchEngine(string defaultDir)
-    {
-        var webDataPath = Path.Combine(defaultDir, "Web Data");
-        if (!File.Exists(webDataPath)) return;
-
-        try
-        {
-            using var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={webDataPath};Pooling=False");
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = @"
-UPDATE keywords
-SET short_name = 'Google',
-    keyword = 'google.com',
-    url = 'https://www.google.com/search?q={searchTerms}',
-    suggest_url = 'https://www.google.com/complete/search?output=chrome&q={searchTerms}',
-    favicon_url = 'https://www.google.com/favicon.ico',
-    prepopulate_id = 0,
-    safe_for_autoreplace = 0,
-    is_active = 1
-WHERE keyword = 'nosearch' OR url = 'http://{searchTerms}' OR (id = 2 AND prepopulate_id = 1);";
-            cmd.ExecuteNonQuery();
-        }
-        catch
-        {
-            // Ignore if DB is locked by an already-running browser instance
-        }
+        // Intentionally left clean to avoid triggering Chromium's DSE tamper protection.
+        _ = profileDir;
     }
 
     private static int AllocateFreePort()
