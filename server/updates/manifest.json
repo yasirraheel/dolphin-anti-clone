@@ -2,11 +2,11 @@
     "appSha256":  "",
     "engineVersion":  "148.0.7778.215",
     "appVersion":  "1.0.0",
-    "releaseNotes":  "Hook Flow arrow_forward generate button \u0026 Enter key for atomic credit deduction",
-    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-10.zip",
+    "releaseNotes":  "Fix false credit refund using exact waitForGenerationStart() delta check matching reference extension",
+    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-11.zip",
     "engineSha256":  "",
-    "rulesVersion":  "10",
+    "rulesVersion":  "11",
     "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.0.zip",
     "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "303ED063C0599B422D27673070B5E0521A058C8C411BAB9C63C98DA7A04B911B"
+    "rulesSha256":  "1E4C91E340698B554FE78466BB37B9FE4AF35E446CDB246E88CA388235F20DC5"
 }

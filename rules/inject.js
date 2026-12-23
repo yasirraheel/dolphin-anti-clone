@@ -270,25 +270,89 @@
     return /\bgenerate\b|create\s+(?:video|flow)|make\s+video|render\s+video|submit\s+(?:prompt|generation)|send\s+prompt/i.test(wording);
   }
 
-  async function reserveCreditForGeneration(ctrl) {
+  function countProgressBadges() {
+    const txt = String(document.body?.innerText || "");
+    return (txt.match(/\b\d{1,3}%\b/g) || []).length;
+  }
+
+  function waitForGenerationStart(control, initialProgress, baselineText, timeoutMs = 10000) {
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer, interval, obs;
+      const done = (started) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        clearInterval(interval);
+        try { obs?.disconnect(); } catch (_) {}
+        resolve(started);
+      };
+      const check = () => {
+        if (!document.body) return;
+        if (control && (!control.isConnected || control.disabled || control.getAttribute("aria-disabled") === "true" || control.getAttribute("aria-busy") === "true")) {
+          done(true);
+          return;
+        }
+        const curText = String(document.body.innerText || "");
+        if (curText === baselineText) return;
+        if (countProgressBadges() > initialProgress) {
+          done(true);
+          return;
+        }
+        const activityText = curText.replace(/generating\s+will\s+use/gi, "");
+        if (/\b(?:queued|rendering|processing|creating|generating)\b/i.test(activityText) &&
+            !/\b(?:queued|rendering|processing|creating|generating)\b/i.test(baselineText.replace(/generating\s+will\s+use/gi, ""))) {
+          done(true);
+        }
+      };
+      try {
+        obs = new MutationObserver(check);
+        obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["disabled", "aria-disabled", "aria-busy"] });
+      } catch (_) {}
+      interval = setInterval(check, 200);
+      timer = setTimeout(() => done(false), timeoutMs);
+      check();
+    });
+  }
+
+  async function reserveCreditForGeneration(ctrl, nativeStarted) {
+    if (pendingReservationId) return false;
+    const initialProgress = countProgressBadges();
+    const baselineText = String(document.body?.innerText || "");
     try {
       const res = await apiFetch("/api/credits/reserve", {
         method: "POST",
         body: JSON.stringify({ refKey: `${Date.now()}-${Math.random().toString(36).slice(2)}` })
       });
-      pendingReservationId = res.reservationId || null;
+      const rid = res.reservationId || null;
+      pendingReservationId = rid;
       creditState.credits = res.credits;
       creditState.unlimited = !!res.unlimited;
       creditState.generationCost = res.generationCost ?? creditState.generationCost;
       applyFlowAccountMenuManipulation();
       showNoticeToast(formatCreditsLabel() + " (deducted)", false);
-      if (ctrl) {
+
+      if (!nativeStarted && ctrl) {
         replayingClick = true;
         try { ctrl.click(); } finally { replayingClick = false; }
       }
-      setTimeout(() => { pendingReservationId = null; }, 15000);
+
+      const started = await waitForGenerationStart(ctrl, initialProgress, baselineText, 10000);
+      if (!started && rid && !creditState.unlimited) {
+        try {
+          const rf = await apiFetch("/api/credits/refund", {
+            method: "POST",
+            body: JSON.stringify({ reservationId: rid })
+          });
+          if (typeof rf.credits === "number") creditState.credits = rf.credits;
+          applyFlowAccountMenuManipulation();
+          showNoticeToast("Generation did not start — credits refunded.", true);
+        } catch (_) {}
+      }
+      pendingReservationId = null;
       return true;
     } catch (err) {
+      pendingReservationId = null;
       showNoticeToast(err.message || "Insufficient credits!", true);
       return false;
     }
@@ -304,7 +368,7 @@
       if (!isGenerationControl(ctrl)) return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      reserveCreditForGeneration(ctrl);
+      reserveCreditForGeneration(ctrl, false);
     }, true);
 
     // Also catch pressing Enter inside the Flow prompt composer (without Shift)
@@ -315,25 +379,12 @@
       const hasArrow = Array.from(document.querySelectorAll("i, span, mat-icon, button"))
         .some((el) => String(el.textContent || "").trim() === "arrow_forward");
       if (!hasArrow) return;
-      reserveCreditForGeneration(null);
+      reserveCreditForGeneration(null, true);
     }, true);
   }
 
   async function watchGenerationFailures() {
-    if (!pendingReservationId || !API || !TOKEN) return;
-    const text = subtreeText(document.body);
-    if (/(generation|video|render).*(failed|error|could not|unable)|try again later/i.test(text)) {
-      const rid = pendingReservationId;
-      pendingReservationId = null;
-      try {
-        const res = await apiFetch("/api/credits/refund", {
-          method: "POST",
-          body: JSON.stringify({ reservationId: rid })
-        });
-        if (typeof res.credits === "number") creditState.credits = res.credits;
-        showNoticeToast("Generation failed — credits refunded!", false);
-      } catch (_) {}
-    }
+    // Replaced by exact waitForGenerationStart() delta detection matching reference extension
   }
 
   function isFlowHomePage() {
