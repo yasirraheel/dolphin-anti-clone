@@ -236,10 +236,40 @@ public sealed class BrowserLauncher
             }
 
             File.WriteAllText(prefsPath, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = false }));
+
+            // Fix ungoogled-chromium's built-in "No Search" (http://{searchTerms}) row in Default\Web Data
+            PatchWebDataSearchEngine(defaultDir);
         }
         catch
         {
             // Do not block launch if preferences file is temporarily locked
+        }
+    }
+
+    private static void PatchWebDataSearchEngine(string defaultDir)
+    {
+        var webDataPath = Path.Combine(defaultDir, "Web Data");
+        if (!File.Exists(webDataPath)) return;
+
+        try
+        {
+            using var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={webDataPath};Pooling=False");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+UPDATE keywords
+SET short_name = 'Google',
+    keyword = 'google.com',
+    url = 'https://www.google.com/search?q={searchTerms}',
+    suggest_url = 'https://www.google.com/complete/search?output=chrome&q={searchTerms}',
+    favicon_url = 'https://www.google.com/favicon.ico',
+    is_active = 1
+WHERE keyword = 'nosearch' OR url = 'http://{searchTerms}';";
+            cmd.ExecuteNonQuery();
+        }
+        catch
+        {
+            // Ignore if DB is locked by an already-running browser instance
         }
     }
 
