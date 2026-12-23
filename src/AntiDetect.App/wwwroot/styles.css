@@ -742,3 +742,52 @@ input[type="checkbox"] {
 }
 .toast.error { border-left-color: var(--red); }
 .toast.success { border-left-color: var(--green); }
+
+/* Mandatory Full-Screen Gates (Setup + Login) */
+.gate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: var(--bg-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.gate-card {
+  width: 390px;
+  max-width: 95vw;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 26px 24px;
+  display: flex;
+  flex-direction: column;
+}
+.gate-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.gate-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.gate-brand h2 {
+  font-size: 17px;
+  font-weight: 700;
+  color: #fff;
+}
+.gate-card h3 {
+  font-size: 14px;
+  color: #fff;
+  margin-bottom: 6px;
+}
+
+body.role-user .admin-only {
+  display: none !important;
+}

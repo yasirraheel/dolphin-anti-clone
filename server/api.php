@@ -27,11 +27,11 @@ try {
         json_response(['ok' => true, 'service' => app_config()['app_name'] ?? 'AntiDetect', 'time' => gmdate('c')]);
     }
 
-    // 2. Register
+    // 2. Public registration is disabled (admin creates users via /api/admin/users)
     if ($method === 'POST' && $route === 'register') {
         $cfg = app_config();
-        if (isset($cfg['allow_registration']) && $cfg['allow_registration'] === false) {
-            json_response(['error' => 'Registration is disabled on this server.'], 403);
+        if (empty($cfg['allow_registration'])) {
+            json_response(['error' => 'Public sign up is disabled. Contact your administrator.'], 403);
         }
         $body = json_input();
         $email = strtolower(trim((string)($body['email'] ?? '')));
@@ -183,9 +183,105 @@ try {
         json_response(['ok' => true, 'user' => format_user($user)]);
     }
 
-    // Profiles: List
+    // Global Policies (GET = any authenticated user; POST = admin only)
+    if ($method === 'GET' && $route === 'policies') {
+        require_auth();
+        $row = db()->query('SELECT lock_devtools, block_extensions, blocked_urls_json, updated_at FROM global_policies WHERE id = 1 LIMIT 1')->fetch();
+        if (!$row) {
+            json_response([
+                'lockDevTools' => true,
+                'blockExtensions' => true,
+                'blockedUrls' => ['chrome://extensions', 'chrome://extensions/*'],
+                'updatedAt' => gmdate('c'),
+            ]);
+        }
+        $urls = json_decode((string)$row['blocked_urls_json'], true);
+        json_response([
+            'lockDevTools' => (bool)$row['lock_devtools'],
+            'blockExtensions' => (bool)$row['block_extensions'],
+            'blockedUrls' => is_array($urls) ? array_values($urls) : [],
+            'updatedAt' => gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$row['updated_at']) ?: time()),
+        ]);
+    }
+
+    if ($method === 'POST' && $route === 'admin/policies') {
+        require_admin();
+        $body = json_input();
+        $lockDev = !empty($body['lockDevTools']) ? 1 : 0;
+        $blockExt = !empty($body['blockExtensions']) ? 1 : 0;
+        $urls = array_values(array_filter(array_map(
+            static fn($u): string => trim((string)$u),
+            (array)($body['blockedUrls'] ?? [])
+        )));
+        $urlsJson = json_encode($urls, JSON_UNESCAPED_UNICODE);
+        $stmt = db()->prepare(
+            'INSERT INTO global_policies (id, lock_devtools, block_extensions, blocked_urls_json)
+             VALUES (1, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               lock_devtools = VALUES(lock_devtools),
+               block_extensions = VALUES(block_extensions),
+               blocked_urls_json = VALUES(blocked_urls_json)'
+        );
+        $stmt->execute([$lockDev, $blockExt, $urlsJson]);
+        json_response([
+            'ok' => true,
+            'lockDevTools' => (bool)$lockDev,
+            'blockExtensions' => (bool)$blockExt,
+            'blockedUrls' => $urls,
+        ]);
+    }
+
+    // Admin: List Users
+    if ($method === 'GET' && $route === 'admin/users') {
+        require_admin();
+        $rows = db()->query('SELECT id, email, display_name, role, totp_enabled, created_at FROM users ORDER BY id ASC')->fetchAll();
+        $users = array_map(static fn(array $u): array => [
+            'id' => (int)$u['id'],
+            'email' => $u['email'],
+            'displayName' => $u['display_name'] ?? '',
+            'role' => $u['role'] ?? 'user',
+            'totpEnabled' => (bool)$u['totp_enabled'],
+            'createdAt' => gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$u['created_at']) ?: time()),
+        ], $rows);
+        json_response(['users' => $users]);
+    }
+
+    // Admin: Create User
+    if ($method === 'POST' && $route === 'admin/users') {
+        require_admin();
+        $body = json_input();
+        $email = strtolower(trim((string)($body['email'] ?? '')));
+        $password = (string)($body['password'] ?? '');
+        $name = trim((string)($body['displayName'] ?? ''));
+        $role = ($body['role'] ?? 'user') === 'admin' ? 'admin' : 'user';
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            json_response(['error' => 'Valid email address is required.'], 400);
+        }
+        if (strlen($password) < 6) {
+            json_response(['error' => 'Password must be at least 6 characters.'], 400);
+        }
+
+        $check = db()->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');
+        $check->execute([$email]);
+        if ($check->fetch()) {
+            json_response(['error' => 'User email already exists.'], 409);
+        }
+
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $stmt = db()->prepare('INSERT INTO users (email, password_hash, display_name, role) VALUES (?, ?, ?, ?)');
+        $stmt->execute([$email, $hash, mb_substr($name, 0, 120), $role]);
+        $newId = (int)db()->lastInsertId();
+        json_response(['ok' => true, 'user' => ['id' => $newId, 'email' => $email, 'displayName' => $name, 'role' => $role]], 201);
+    }
+
+    // Profiles: List (admin can pass ?userId=X to manage any user, or default to own)
     if ($method === 'GET' && $route === 'profiles') {
         $user = require_auth();
+        $targetUserId = (int)$user['id'];
+        if (($user['role'] ?? 'user') === 'admin' && !empty($_GET['userId'])) {
+            $targetUserId = (int)$_GET['userId'];
+        }
         $stmt = db()->prepare(
             'SELECT p.*, COALESCE(c.cookie_count, 0) AS cookie_count, c.updated_at AS cookies_updated_at
              FROM profiles p
@@ -193,7 +289,7 @@ try {
              WHERE p.user_id = ?
              ORDER BY p.created_at DESC'
         );
-        $stmt->execute([(int)$user['id']]);
+        $stmt->execute([$targetUserId]);
         $rows = $stmt->fetchAll();
 
         $profiles = array_map(static function (array $r): array {
@@ -224,10 +320,11 @@ try {
         json_response(['profiles' => $profiles]);
     }
 
-    // Profiles: Save (upsert)
+    // Profiles: Save (upsert) — admin only
     if ($method === 'POST' && $route === 'profiles/save') {
-        $user = require_auth();
+        $user = require_admin();
         $p = json_input();
+        $targetUserId = !empty($p['ownerUserId']) ? (int)$p['ownerUserId'] : (int)$user['id'];
         $id = trim((string)($p['id'] ?? ''));
         if ($id === '') {
             json_response(['error' => 'Profile id is required.'], 400);
@@ -265,7 +362,7 @@ try {
         );
         $stmt->execute([
             $id,
-            (int)$user['id'],
+            $targetUserId,
             (string)($p['name'] ?? 'Profile'),
             (string)($p['notes'] ?? ''),
             $tagsJson,
@@ -288,11 +385,12 @@ try {
         json_response(['ok' => true, 'id' => $id]);
     }
 
-    // Profiles: Delete
+    // Profiles: Delete — admin only
     if ($method === 'DELETE' && preg_match('#^profiles/([^/]+)$#', $route, $m)) {
-        $user = require_auth();
+        $user = require_admin();
+        $targetUserId = !empty($_GET['userId']) ? (int)$_GET['userId'] : (int)$user['id'];
         db()->prepare('DELETE FROM profiles WHERE user_id = ? AND id = ?')
-            ->execute([(int)$user['id'], $m[1]]);
+            ->execute([$targetUserId, $m[1]]);
         json_response(['ok' => true]);
     }
 

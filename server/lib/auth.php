@@ -50,7 +50,7 @@ function require_auth(): array
 
     $hash = hash('sha256', $token);
     $stmt = db()->prepare(
-        'SELECT u.id, u.email, u.display_name, u.totp_enabled, u.totp_secret
+        'SELECT u.id, u.email, u.display_name, u.totp_enabled, u.totp_secret, u.role
          FROM auth_sessions s
          JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = ? AND s.expires_at > NOW()
@@ -72,5 +72,15 @@ function format_user(array $u): array
         'email' => $u['email'],
         'displayName' => $u['display_name'] ?? '',
         'totpEnabled' => (bool)$u['totp_enabled'],
+        'role' => $u['role'] ?? 'user',
     ];
+}
+
+function require_admin(): array
+{
+    $user = require_auth();
+    if (($user['role'] ?? 'user') !== 'admin') {
+        json_response(['error' => 'Forbidden: Admin access required.'], 403);
+    }
+    return $user;
 }

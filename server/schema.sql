@@ -8,9 +8,21 @@ CREATE TABLE IF NOT EXISTS users (
     display_name VARCHAR(120) NOT NULL DEFAULT '',
     totp_secret VARCHAR(64) NULL,
     totp_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    role ENUM('admin', 'user') NOT NULL DEFAULT 'user',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS global_policies (
+    id TINYINT UNSIGNED PRIMARY KEY DEFAULT 1,
+    lock_devtools TINYINT(1) NOT NULL DEFAULT 1,
+    block_extensions TINYINT(1) NOT NULL DEFAULT 1,
+    blocked_urls_json TEXT NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO global_policies (id, lock_devtools, block_extensions, blocked_urls_json)
+VALUES (1, 1, 1, '["chrome://extensions","chrome://extensions/*"]');
 
 CREATE TABLE IF NOT EXISTS auth_sessions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

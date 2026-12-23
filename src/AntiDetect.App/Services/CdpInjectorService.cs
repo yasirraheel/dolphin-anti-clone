@@ -103,6 +103,15 @@ public sealed class CdpInjectorService
                         var url = target.TryGetProperty("url", out var uEl) ? uEl.GetString() : "";
                         if (string.IsNullOrWhiteSpace(wsUrl) || string.IsNullOrWhiteSpace(id)) continue;
 
+                        // Cross-platform global URL block enforcement (works even on non-Admin Windows!)
+                        var appSettings = _storage.LoadSettings();
+                        if (!string.IsNullOrWhiteSpace(url) && IsUrlBlocked(url, appSettings.BlockedUrls))
+                        {
+                            await BlockTargetUrlAsync(wsUrl, ct);
+                            Log($"Blocked URL enforced: {url}");
+                            continue;
+                        }
+
                         // Re-evaluate idempotently (script guards itself with window.__AD_INJECTED_VER__)
                         var registerNewDoc = !configuredTargets.ContainsKey(id);
                         var pendingCookies = _cookies.LoadPending(profileId);
@@ -242,6 +251,35 @@ public sealed class CdpInjectorService
                 return msg;
         }
         return "{}";
+    }
+
+    private static bool IsUrlBlocked(string url, List<string>? patterns)
+    {
+        if (patterns == null || patterns.Count == 0) return false;
+        foreach (var raw in patterns)
+        {
+            var pat = (raw ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(pat)) continue;
+            var needle = pat.TrimEnd('*');
+            if (needle.Length > 0 && url.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    private static async Task BlockTargetUrlAsync(string wsUrl, CancellationToken ct)
+    {
+        using var ws = new ClientWebSocket();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            await ws.ConnectAsync(new Uri(wsUrl), timeout.Token);
+            const string blockedPage = "data:text/html,<html><body style='background:%23151619;color:%23e6e8ec;font-family:Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div style='text-align:center'><h2 style='color:%23ef4444;margin:0 0 8px'>Access Blocked</h2><p style='color:%239aa0aa;margin:0'>This URL has been restricted by your administrator.</p></div></body></html>";
+            await SendCdpAndWaitAsync(ws, 99, "Page.navigate", new { url = blockedPage }, timeout.Token);
+            await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "blocked", CancellationToken.None);
+        }
+        catch { }
     }
 
     private static async Task SendCdpAndWaitAsync(ClientWebSocket ws, int id, string method, object @params, CancellationToken ct)

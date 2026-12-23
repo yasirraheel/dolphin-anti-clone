@@ -7,6 +7,53 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- MANDATORY FULL-SCREEN GATE 1: FIRST-RUN ENGINE SETUP -->
+  <div class="gate-overlay" id="engineSetupGate" style="display:none">
+    <div class="gate-card">
+      <div class="gate-brand">
+        <div class="brand-logo" id="gateLogo1"></div>
+        <h2 id="gateTitle1">AntiDetect</h2>
+      </div>
+      <h3>First-Time Setup Required</h3>
+      <p class="muted" id="setupGateDesc">Download the isolated browser engine once to get started. Your download supports automatic resume if your internet disconnects.</p>
+      <div class="progress-track" style="margin:14px 0 6px;">
+        <div class="progress-fill" id="setupProgressFill"></div>
+      </div>
+      <div class="progress-row" style="margin-bottom:16px;">
+        <span id="setupProgressText">Ready to download (~181 MB)</span>
+        <span id="setupProgressPct">0%</span>
+      </div>
+      <button class="btn btn-primary" style="width:100%;height:36px;" id="btnGateDownloadEngine">Download Engine</button>
+    </div>
+  </div>
+
+  <!-- MANDATORY FULL-SCREEN GATE 2: SIGN IN ONLY (NO SIGN UP) -->
+  <div class="gate-overlay" id="loginGate" style="display:none">
+    <div class="gate-card">
+      <div class="gate-brand">
+        <div class="brand-logo" id="gateLogo2"></div>
+        <div>
+          <h2 id="gateTitle2">AntiDetect</h2>
+          <div class="muted" style="font-size:11px;">Sign in to access your browser profiles</div>
+        </div>
+      </div>
+      <label style="margin-top:14px;">Email
+        <input type="text" id="gateEmail" placeholder="you@company.com" autocomplete="username" />
+      </label>
+      <label style="margin-top:10px;">Password
+        <input type="password" id="gatePassword" placeholder="Enter your password" autocomplete="current-password" />
+      </label>
+      <div id="gate2faBox" style="display:none;margin-top:10px;">
+        <label>6-digit Authenticator Code (2FA)
+          <input type="text" id="gate2faCode" placeholder="123456" maxlength="6" />
+        </label>
+      </div>
+      <div class="muted" id="gateError" style="color:#f87171;margin-top:10px;min-height:16px;"></div>
+      <button class="btn btn-primary" style="width:100%;height:36px;margin-top:8px;" id="btnGateLogin">Sign in</button>
+      <button class="btn btn-primary" style="width:100%;height:36px;margin-top:8px;display:none;" id="btnGateVerify2fa">Verify 2FA &amp; Sign in</button>
+    </div>
+  </div>
+
   <div class="app-shell">
     <!-- Left Sidebar (Dolphin Anty style) -->
     <aside class="sidebar">
@@ -27,16 +74,20 @@
           <span>Browsers</span>
           <span class="nav-count" id="navProfileCount">0</span>
         </button>
-        <button class="nav-item" data-view="proxies">
+        <button class="nav-item admin-only" data-view="proxies">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
           <span>Proxies</span>
           <span class="nav-count" id="navProxyCount">0</span>
         </button>
-        <button class="nav-item" data-view="bookmarks">
+        <button class="nav-item admin-only" data-view="users">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Users</span>
+        </button>
+        <button class="nav-item admin-only" data-view="bookmarks">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
           <span>Bookmarks</span>
         </button>
-        <button class="nav-item" data-view="extensions">
+        <button class="nav-item admin-only" data-view="extensions">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 4a2 2 0 1 1 4 0v2h2a1 1 0 0 1 1 1v4h-2a2 2 0 1 0 0 4h2v4a1 1 0 0 1-1 1h-4v-2a2 2 0 1 0-4 0v2H5a1 1 0 0 1-1-1v-4h2a2 2 0 1 0 0-4H4V7a1 1 0 0 1 1-1h5V4z"/></svg>
           <span>Extensions</span>
         </button>
@@ -44,11 +95,11 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           <span id="navAccountLabel">Cloud Sync</span>
         </button>
-        <button class="nav-item" data-view="branding">
+        <button class="nav-item admin-only" data-view="branding">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4L4.2 8.7l5.4-.8L12 3z"/></svg>
           <span>White-Label</span>
         </button>
-        <button class="nav-item" data-view="settings">
+        <button class="nav-item admin-only" data-view="settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Settings</span>
         </button>
@@ -115,10 +166,10 @@
             </select>
           </div>
           <div class="topbar-right">
-            <button class="btn btn-ghost" id="btnOpenProfilesFolder" title="Open profiles folder">
+            <button class="btn btn-ghost admin-only" id="btnOpenProfilesFolder" title="Open profiles folder">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
             </button>
-            <button class="btn btn-primary" id="btnCreateProfile">
+            <button class="btn btn-primary admin-only" id="btnCreateProfile">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
               <span>Create profile</span>
             </button>
@@ -190,6 +241,33 @@
             <h3>No proxies added</h3>
             <p>Save HTTP, HTTPS, or SOCKS5 proxies and assign them to any browser profile.</p>
             <button class="btn btn-primary" id="btnEmptyAddProxy">+ Add proxy</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: ADMIN USERS MANAGEMENT -->
+      <section class="view" id="view-users">
+        <header class="topbar">
+          <h1>Users (Admin)</h1>
+        </header>
+        <div class="card-grid">
+          <div class="panel-card">
+            <h3>Create User Account</h3>
+            <p class="muted">Public sign-up is disabled. Only admins can create accounts.</p>
+            <label>Display Name<input type="text" id="uDisplayName" placeholder="Client name" /></label>
+            <label>Email<input type="text" id="uEmail" placeholder="client@example.com" /></label>
+            <label>Password<input type="password" id="uPassword" placeholder="Minimum 6 characters" /></label>
+            <label>Role
+              <select id="uRole" class="select-input full">
+                <option value="user">User (Launch assigned browsers only)</option>
+                <option value="admin">Admin (Full access + Global Policies)</option>
+              </select>
+            </label>
+            <button class="btn btn-primary" id="btnAdminCreateUser">Create User</button>
+          </div>
+          <div class="panel-card">
+            <h3>Registered Accounts</h3>
+            <div id="adminUsersList" class="muted">Loading...</div>
           </div>
         </div>
       </section>

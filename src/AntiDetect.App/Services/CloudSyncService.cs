@@ -25,6 +25,9 @@ public sealed class AuthSession
     [JsonPropertyName("totpEnabled")]
     public bool TotpEnabled { get; set; }
 
+    [JsonPropertyName("role")]
+    public string Role { get; set; } = "user";
+
     [JsonPropertyName("encKeyB64")]
     public string EncKeyB64 { get; set; } = "";
 }
@@ -71,8 +74,98 @@ public sealed class CloudSyncService
         apiBaseUrl = ApiBaseUrl,
         email = Session?.Email ?? "",
         displayName = Session?.DisplayName ?? "",
-        totpEnabled = Session?.TotpEnabled ?? false
+        totpEnabled = Session?.TotpEnabled ?? false,
+        role = Session?.Role ?? "user"
     };
+
+    public bool IsAdmin => string.Equals(Session?.Role, "admin", StringComparison.OrdinalIgnoreCase);
+
+    public async Task<AppSettings> FetchAndApplyGlobalPoliciesAsync(AppSettings current)
+    {
+        EnsureAuth();
+        var res = await GetAsync(ApiBaseUrl, "/api/policies", Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        var root = doc.RootElement;
+        if (root.TryGetProperty("lockDevTools", out var ld))
+            current.LockDevTools = ld.GetBoolean();
+        if (root.TryGetProperty("blockExtensions", out var be))
+            current.BlockExtensions = be.GetBoolean();
+        if (root.TryGetProperty("blockedUrls", out var bu) && bu.ValueKind == JsonValueKind.Array)
+            current.BlockedUrls = bu.Deserialize<List<string>>() ?? new List<string>();
+        _storage.SaveSettings(current);
+        return current;
+    }
+
+    public async Task<object> SaveGlobalPoliciesAsync(AppSettings settings)
+    {
+        EnsureAuth();
+        var res = await PostAsync(ApiBaseUrl, "/api/admin/policies", new
+        {
+            lockDevTools = settings.LockDevTools,
+            blockExtensions = settings.BlockExtensions,
+            blockedUrls = settings.BlockedUrls ?? new List<string>()
+        }, Session!.Token);
+        _storage.SaveSettings(settings);
+        return JsonDocument.Parse(res).RootElement.Clone();
+    }
+
+    public async Task<JsonElement> AdminListUsersAsync()
+    {
+        EnsureAuth();
+        var res = await GetAsync(ApiBaseUrl, "/api/admin/users", Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        return doc.RootElement.GetProperty("users").Clone();
+    }
+
+    public async Task<JsonElement> AdminCreateUserAsync(string email, string password, string displayName, string role)
+    {
+        EnsureAuth();
+        var res = await PostAsync(ApiBaseUrl, "/api/admin/users", new
+        {
+            email,
+            password,
+            displayName,
+            role
+        }, Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        return doc.RootElement.GetProperty("user").Clone();
+    }
+
+    public async Task<List<BrowserProfile>> AdminListProfilesForUserAsync(int userId)
+    {
+        EnsureAuth();
+        var res = await GetAsync(ApiBaseUrl, $"/api/profiles?userId={userId}", Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        return doc.RootElement.GetProperty("profiles").Deserialize<List<BrowserProfile>>(JsonOptions)
+               ?? new List<BrowserProfile>();
+    }
+
+    public async Task AdminSaveProfileForUserAsync(BrowserProfile profile, int ownerUserId)
+    {
+        EnsureAuth();
+        var payload = new
+        {
+            id = profile.Id,
+            ownerUserId,
+            name = profile.Name,
+            notes = profile.Notes,
+            tags = profile.Tags,
+            folder = profile.Folder,
+            platform = profile.Platform,
+            platformVersion = profile.PlatformVersion,
+            browserBrand = profile.BrowserBrand,
+            cpuCores = profile.CpuCores,
+            seed = profile.Seed,
+            timezone = profile.Timezone,
+            language = profile.Language,
+            country = profile.Country,
+            startUrl = profile.StartUrl,
+            proxyId = profile.ProxyId,
+            proxyOverride = profile.ProxyOverride,
+            lastLaunchedAt = profile.LastLaunchedAt
+        };
+        await PostAsync(ApiBaseUrl, "/api/profiles/save", payload, Session!.Token);
+    }
 
     public async Task<object> RegisterAsync(string email, string password, string displayName, string? apiUrl = null)
     {
@@ -289,6 +382,7 @@ public sealed class CloudSyncService
             Email = user.TryGetProperty("email", out var em) ? em.GetString() ?? email : email,
             DisplayName = user.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "",
             TotpEnabled = user.TryGetProperty("totpEnabled", out var te) && te.GetBoolean(),
+            Role = user.TryGetProperty("role", out var rl) ? rl.GetString() ?? "user" : "user",
             EncKeyB64 = Convert.ToBase64String(key)
         };
         SaveSession(Session);

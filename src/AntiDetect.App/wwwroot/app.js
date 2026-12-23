@@ -74,6 +74,14 @@
       } else if (msg.type === "event" && msg.name === "updateProgress") {
         const { percent, status } = msg.data || {};
         const banner = $("progressBanner");
+        if ($("engineSetupGate").style.display === "flex") {
+          $("setupProgressText").textContent = status || "Working...";
+          if (typeof percent === "number" && percent >= 0) {
+            $("setupProgressPct").textContent = `${percent}%`;
+            $("setupProgressFill").style.width = `${percent}%`;
+          }
+          return;
+        }
         banner.style.display = "flex";
         $("progressText").textContent = status || "Working...";
         $("btnRetryDownload").style.display = "none";
@@ -230,7 +238,7 @@
                     ? '<svg viewBox="0 0 24 24" fill="currentColor" width="10" height="10"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Stop</span>'
                     : '<svg viewBox="0 0 24 24" fill="currentColor" width="10" height="10"><path d="M7 5.5v13l11-6.5-11-6.5z"/></svg><span>Start</span>'}
                 </button>
-                <div class="action-icons">
+                <div class="action-icons admin-only">
                   <button class="row-icon-btn" data-action="edit" data-id="${escapeHtml(p.id)}" title="Edit profile">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
                   </button>
@@ -367,7 +375,165 @@
     if (viewName === "settings") fillSettingsForm();
     if (viewName === "branding") fillBrandForm();
     if (viewName === "account") renderCloudAuth();
+    if (viewName === "users") loadAdminUsers();
   }
+
+  function applyGates() {
+    const loggedIn = !!(state.cloudAuth && state.cloudAuth.authenticated);
+    const isAdmin = loggedIn && state.cloudAuth.role === "admin";
+    document.body.classList.toggle("role-user", !isAdmin);
+
+    // Sync gate logos & names
+    ["gateLogo1", "gateLogo2"].forEach((id) => {
+      const box = $(id);
+      if (!box) return;
+      if (state.logoDataUri) box.innerHTML = `<img src="${state.logoDataUri}" alt="logo" />`;
+      else box.textContent = (state.brand.shortName || state.brand.appName || "AD").slice(0, 2).toUpperCase();
+    });
+    if ($("gateTitle1")) $("gateTitle1").textContent = state.brand.appName || "AntiDetect";
+    if ($("gateTitle2")) $("gateTitle2").textContent = state.brand.appName || "AntiDetect";
+
+    // Gate 1: Engine missing -> mandatory Setup dialog (no dashboard / no Update Now bar!)
+    if (!state.engineAvailable) {
+      $("engineSetupGate").style.display = "flex";
+      $("loginGate").style.display = "none";
+      $("updateBanner").style.display = "none";
+      $("engineBanner").style.display = "none";
+      return;
+    }
+    $("engineSetupGate").style.display = "none";
+
+    // Gate 2: Not signed in -> mandatory Login dialog (Sign In ONLY, NO Sign Up!)
+    if (!loggedIn) {
+      $("loginGate").style.display = "flex";
+      $("updateBanner").style.display = "none";
+      return;
+    }
+    $("loginGate").style.display = "none";
+
+    if (!isAdmin) {
+      switchView("browsers");
+    }
+  }
+
+  $("btnGateDownloadEngine").addEventListener("click", async () => {
+    const btn = $("btnGateDownloadEngine");
+    btn.disabled = true;
+    btn.textContent = "Downloading...";
+    try {
+      await callHost("checkUpdates");
+      const engRes = await callHost("downloadEngine");
+      state.engineAvailable = engRes.engineAvailable;
+      state.resolvedEnginePath = engRes.resolvedEnginePath;
+      renderEngineStatus();
+      applyGates();
+      toast("Engine installed!", "success");
+    } catch (err) {
+      $("setupProgressText").textContent = err.message;
+      btn.textContent = "Resume Download";
+      btn.disabled = false;
+      toast(err.message, "error");
+    }
+  });
+
+  let gate2faChallenge = null;
+
+  $("btnGateLogin").addEventListener("click", async () => {
+    const email = $("gateEmail").value.trim();
+    const password = $("gatePassword").value;
+    $("gateError").textContent = "";
+    $("btnGateLogin").disabled = true;
+    try {
+      const apiUrl = state.brand.apiBaseUrl || "https://antidetect.previewforge.online";
+      const res = await callHost("cloudLogin", { email, password, apiUrl });
+      if (res.requires2fa) {
+        gate2faChallenge = { challengeToken: res.challengeToken, email, password, apiUrl: res.apiBaseUrl };
+        $("gate2faBox").style.display = "block";
+        $("btnGateLogin").style.display = "none";
+        $("btnGateVerify2fa").style.display = "block";
+        return;
+      }
+      state.cloudAuth = res.auth;
+      const sync = await callHost("cloudSyncPull");
+      state.profiles = sync.profiles || [];
+      state.proxies = sync.proxies || [];
+      if (sync.settings) state.settings = sync.settings;
+      if (sync.policyStatus) state.policyStatus = sync.policyStatus;
+      renderCloudAuth();
+      renderProfiles();
+      renderProxies();
+      applyGates();
+      toast(sync.message || "Signed in!", "success");
+    } catch (err) {
+      $("gateError").textContent = err.message;
+    } finally {
+      $("btnGateLogin").disabled = false;
+    }
+  });
+
+  $("btnGateVerify2fa").addEventListener("click", async () => {
+    if (!gate2faChallenge) return;
+    $("gateError").textContent = "";
+    $("btnGateVerify2fa").disabled = true;
+    try {
+      const res = await callHost("cloudVerify2fa", {
+        ...gate2faChallenge,
+        code: $("gate2faCode").value.trim()
+      });
+      gate2faChallenge = null;
+      $("gate2faBox").style.display = "none";
+      $("btnGateLogin").style.display = "block";
+      $("btnGateVerify2fa").style.display = "none";
+      state.cloudAuth = res.auth;
+      const sync = await callHost("cloudSyncPull");
+      state.profiles = sync.profiles || [];
+      state.proxies = sync.proxies || [];
+      if (sync.settings) state.settings = sync.settings;
+      if (sync.policyStatus) state.policyStatus = sync.policyStatus;
+      renderCloudAuth();
+      renderProfiles();
+      renderProxies();
+      applyGates();
+      toast(sync.message || "Signed in!", "success");
+    } catch (err) {
+      $("gateError").textContent = err.message;
+    } finally {
+      $("btnGateVerify2fa").disabled = false;
+    }
+  });
+
+  async function loadAdminUsers() {
+    const el = $("adminUsersList");
+    if (!el) return;
+    try {
+      const res = await callHost("adminListUsers");
+      const users = res.users || [];
+      el.innerHTML = users.map((u) => `
+        <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border-subtle);">
+          <span><strong style="color:#fff;">${escapeHtml(u.email)}</strong> ${u.displayName ? "(" + escapeHtml(u.displayName) + ")" : ""}</span>
+          <span class="tag-chip">${escapeHtml((u.role || "user").toUpperCase())}</span>
+        </div>
+      `).join("") || "No users yet.";
+    } catch (err) {
+      el.textContent = err.message;
+    }
+  }
+
+  $("btnAdminCreateUser").addEventListener("click", async () => {
+    try {
+      await callHost("adminCreateUser", {
+        displayName: $("uDisplayName").value.trim(),
+        email: $("uEmail").value.trim(),
+        password: $("uPassword").value,
+        role: $("uRole").value
+      });
+      $("uDisplayName").value = "";
+      $("uEmail").value = "";
+      $("uPassword").value = "";
+      toast("User created!", "success");
+      loadAdminUsers();
+    } catch (err) { toast(err.message, "error"); }
+  });
 
   let pending2fa = null;
 
@@ -456,6 +622,7 @@
     const res = await callHost("cloudLogout");
     state.cloudAuth = res.auth;
     renderCloudAuth();
+    applyGates();
     toast("Signed out", "info");
   });
 
@@ -885,8 +1052,16 @@
       renderProfiles();
       renderProxies();
       renderCloudAuth();
+      applyGates();
 
-      if (state.settings.autoCheckUpdates !== false && (state.settings.manifestUrl || state.brand.manifestUrl)) {
+      if (state.cloudAuth && state.cloudAuth.authenticated) {
+        callHost("syncGlobalPolicies").then((p) => {
+          if (p && p.settings) state.settings = p.settings;
+          if (p && p.policyStatus) state.policyStatus = p.policyStatus;
+        }).catch(() => {});
+      }
+
+      if (state.engineAvailable && state.settings.autoCheckUpdates !== false && (state.settings.manifestUrl || state.brand.manifestUrl)) {
         runUpdateCheck(true);
       }
     } catch (err) {

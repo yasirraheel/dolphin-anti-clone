@@ -395,9 +395,49 @@ public sealed class MainForm : Form
                 current.BlockedUrls = incoming.BlockedUrls ?? new List<string>();
                 _storage.SaveSettings(current);
 
+                if (_cloudSync.IsAuthenticated && _cloudSync.IsAdmin)
+                {
+                    await _cloudSync.SaveGlobalPoliciesAsync(current);
+                }
+
                 var (ok, message) = _policyService.Apply(current);
-                if (!ok) throw new InvalidOperationException(message);
-                return new { ok = true, message, policyStatus = _policyService.GetStatus(), settings = current };
+                return new
+                {
+                    ok = true,
+                    message = _cloudSync.IsAdmin
+                        ? (ok ? "Global policies saved to server & applied locally!" : "Global policies saved to server! (Local HKCU restricted, URL blocking still enforced via CDP.)")
+                        : message,
+                    policyStatus = _policyService.GetStatus(),
+                    settings = current
+                };
+            }
+
+            case "adminListUsers":
+            {
+                var users = await _cloudSync.AdminListUsersAsync();
+                return new { users };
+            }
+
+            case "adminCreateUser":
+            {
+                var email = payload.GetProperty("email").GetString() ?? "";
+                var password = payload.GetProperty("password").GetString() ?? "";
+                var displayName = payload.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "";
+                var role = payload.TryGetProperty("role", out var rEl) ? rEl.GetString() ?? "user" : "user";
+                var created = await _cloudSync.AdminCreateUserAsync(email, password, displayName, role);
+                var users = await _cloudSync.AdminListUsersAsync();
+                return new { user = created, users };
+            }
+
+            case "syncGlobalPolicies":
+            {
+                var current = _storage.LoadSettings();
+                if (_cloudSync.IsAuthenticated)
+                {
+                    current = await _cloudSync.FetchAndApplyGlobalPoliciesAsync(current);
+                    _policyService.Apply(current);
+                }
+                return new { settings = current, policyStatus = _policyService.GetStatus() };
             }
 
             case "checkUpdates":
@@ -517,10 +557,19 @@ public sealed class MainForm : Form
             case "cloudSyncPull":
             {
                 var (profiles, proxies, cookiesSynced) = await _cloudSync.PullAllAsync();
+                var syncedSettings = _storage.LoadSettings();
+                try
+                {
+                    syncedSettings = await _cloudSync.FetchAndApplyGlobalPoliciesAsync(syncedSettings);
+                    _policyService.Apply(syncedSettings);
+                }
+                catch { }
                 return new
                 {
                     profiles,
                     proxies,
+                    settings = syncedSettings,
+                    policyStatus = _policyService.GetStatus(),
                     cookiesSynced,
                     message = $"Synced {profiles.Count} profiles, {proxies.Count} proxies, and {cookiesSynced} cookies!"
                 };
