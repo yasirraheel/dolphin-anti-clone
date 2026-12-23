@@ -226,6 +226,37 @@ input, select, textarea, button {
   background: #221f14;
   color: #e5c97b;
 }
+.update-banner {
+  background: #142236;
+  color: #93c5fd;
+  border-bottom-color: #1f3b61;
+}
+.progress-banner {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-main);
+}
+.progress-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.progress-track {
+  height: 5px;
+  background: var(--bg-primary);
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  transition: width 0.15s ease;
+}
 
 .view { display: none; flex-direction: column; flex: 1; min-height: 0; }
 .view.active { display: flex; }

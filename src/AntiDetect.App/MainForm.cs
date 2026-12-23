@@ -13,6 +13,8 @@ public sealed class MainForm : Form
     private readonly BrandService _brandService;
     private readonly StorageService _storage;
     private readonly BrowserLauncher _launcher;
+    private readonly PolicyService _policyService;
+    private readonly UpdateService _updateService;
     private readonly WebView2 _webView;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -24,11 +26,23 @@ public sealed class MainForm : Form
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-    public MainForm(BrandService brandService, StorageService storage, BrowserLauncher launcher)
+    public MainForm(BrandService brandService, StorageService storage, BrowserLauncher launcher, PolicyService policyService, UpdateService updateService)
     {
         _brandService = brandService;
         _storage = storage;
         _launcher = launcher;
+        _policyService = policyService;
+        _updateService = updateService;
+
+        _updateService.ProgressChanged += (layer, percent, status) =>
+        {
+            if (IsDisposed) return;
+            try
+            {
+                BeginInvoke(() => PostEvent("updateProgress", new { layer, percent, status }));
+            }
+            catch { }
+        };
 
         Text = $"{_brandService.Current.AppName} — {_brandService.Current.Tagline}";
         Width = 1220;
@@ -110,7 +124,7 @@ public sealed class MainForm : Form
         }
     }
 
-    private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         string? requestId = null;
         try
@@ -121,9 +135,9 @@ public sealed class MainForm : Form
                 requestId = idEl.GetString();
 
             var action = root.GetProperty("action").GetString() ?? "";
-            var payload = root.TryGetProperty("payload", out var pEl) ? pEl : default;
+            var payload = root.TryGetProperty("payload", out var pEl) ? pEl.Clone() : default;
 
-            object? result = HandleAction(action, payload);
+            object? result = await HandleActionAsync(action, payload);
             PostResponse(requestId, true, result, null);
         }
         catch (Exception ex)
@@ -132,7 +146,7 @@ public sealed class MainForm : Form
         }
     }
 
-    private object? HandleAction(string action, JsonElement payload)
+    private async Task<object?> HandleActionAsync(string action, JsonElement payload)
     {
         switch (action)
         {
@@ -338,19 +352,49 @@ public sealed class MainForm : Form
                 return new { ok = true };
             }
 
+            case "applyPolicies":
+            {
+                var incoming = payload.Deserialize<AppSettings>(JsonOptions) ?? _storage.LoadSettings();
+                var current = _storage.LoadSettings();
+                current.LockDevTools = incoming.LockDevTools;
+                current.BlockExtensions = incoming.BlockExtensions;
+                current.BlockedUrls = incoming.BlockedUrls ?? new List<string>();
+                _storage.SaveSettings(current);
+
+                var (ok, message) = _policyService.Apply(current);
+                if (!ok) throw new InvalidOperationException(message);
+                return new { ok = true, message, policyStatus = _policyService.GetStatus(), settings = current };
+            }
+
             case "checkUpdates":
             {
                 var s = _storage.LoadSettings();
-                var hasManifest = !string.IsNullOrWhiteSpace(s.ManifestUrl);
+                return await _updateService.CheckAsync(s);
+            }
+
+            case "downloadEngine":
+            {
+                var s = _storage.LoadSettings();
+                var (ok, message) = await _updateService.DownloadEngineAsync(s);
+                if (!ok) throw new InvalidOperationException(message);
                 return new
                 {
-                    hasUpdate = false,
-                    currentVersion = _brandService.Current.AppVersion,
-                    manifestConfigured = hasManifest,
-                    message = hasManifest
-                        ? "Online manifest updater will be activated in Phase 3."
-                        : "Set a remote manifest.json URL in Settings to enable server-driven updates."
+                    ok = true,
+                    message,
+                    engineAvailable = _launcher.IsEngineAvailable(s),
+                    resolvedEnginePath = _launcher.ResolveEnginePath(s),
+                    engineVersion = _updateService.GetLocalEngineVersion()
                 };
+            }
+
+            case "applyAppUpdate":
+            {
+                var s = _storage.LoadSettings();
+                var (ok, message) = await _updateService.StageAppUpdateAndRestartAsync(s);
+                if (!ok) throw new InvalidOperationException(message);
+                _launcher.StopAll();
+                BeginInvoke(() => Application.Exit());
+                return new { ok = true, message };
             }
 
             default:
@@ -372,7 +416,10 @@ public sealed class MainForm : Form
             engineAvailable = _launcher.IsEngineAvailable(settings),
             resolvedEnginePath = _launcher.ResolveEnginePath(settings),
             storageRoot = _storage.RootDir,
-            brandFilePath = _brandService.BrandFilePath
+            brandFilePath = _brandService.BrandFilePath,
+            policyStatus = _policyService.GetStatus(),
+            engineVersion = _updateService.GetLocalEngineVersion(),
+            rulesVersion = _updateService.GetLocalRulesVersion()
         };
     }
 

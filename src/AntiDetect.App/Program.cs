@@ -11,6 +11,8 @@ internal static class Program
 
         var brandService = new BrandService();
         var storageService = new StorageService(brandService.Current);
+        var policyService = new PolicyService();
+        var updateService = new UpdateService(storageService, brandService);
         var cdpInjector = new CdpInjectorService(storageService, brandService);
         var launcher = new BrowserLauncher(storageService, cdpInjector);
 
@@ -19,6 +21,6 @@ internal static class Program
             cdpInjector.StopAll();
             launcher.StopAll();
         };
-        Application.Run(new MainForm(brandService, storageService, launcher));
+        Application.Run(new MainForm(brandService, storageService, launcher, policyService, updateService));
     }
 }

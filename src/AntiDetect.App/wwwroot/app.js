@@ -66,6 +66,16 @@
         if (running) state.runningIds.add(profileId);
         else state.runningIds.delete(profileId);
         renderProfiles();
+      } else if (msg.type === "event" && msg.name === "updateProgress") {
+        const { percent, status } = msg.data || {};
+        const banner = $("progressBanner");
+        banner.style.display = "flex";
+        $("progressText").textContent = status || "Working...";
+        $("progressPct").textContent = `${percent || 0}%`;
+        $("progressFill").style.width = `${percent || 0}%`;
+        if (percent >= 100) {
+          setTimeout(() => { banner.style.display = "none"; }, 2200);
+        }
       }
     });
   }
@@ -307,7 +317,19 @@
     $("sEnableCdp").checked = s.enableCdpPort !== false;
     $("sManifestUrl").value = s.manifestUrl || "";
     $("sAutoCheckUpdates").checked = s.autoCheckUpdates !== false;
+    $("sLockDevTools").checked = !!s.lockDevTools;
+    $("sBlockExtensions").checked = !!s.blockExtensions;
+    $("sBlockedUrls").value = Array.isArray(s.blockedUrls) ? s.blockedUrls.join("\n") : "";
     $("storageRootText").textContent = state.storageRoot || "";
+    renderPolicyStatus();
+  }
+
+  function renderPolicyStatus() {
+    const p = state.policyStatus || {};
+    const parts = [];
+    parts.push(p.devToolsLocked ? "DevTools: Locked" : "DevTools: Open");
+    parts.push(p.extensionsBlocked ? "Ext: Blocked" : "Ext: Allowed");
+    $("policyStatusText").textContent = parts.join(" · ");
   }
 
   function fillBrandForm() {
@@ -565,10 +587,74 @@
   $("btnOpenProfilesFolder").addEventListener("click", () => callHost("openFolder", { kind: "profiles" }));
   $("btnOpenRootFolder").addEventListener("click", () => callHost("openFolder", { kind: "root" }));
   $("btnOpenEngineFolder").addEventListener("click", () => callHost("openFolder", { kind: "engine" }));
+  $("btnOpenRulesFolder").addEventListener("click", () => callHost("openFolder", { kind: "rules" }));
   $("btnFixEngine").addEventListener("click", () => switchView("settings"));
-  $("btnCheckUpdates").addEventListener("click", async () => {
-    const res = await callHost("checkUpdates");
-    toast(res.message || `Up to date (v${res.currentVersion})`, "info");
+
+  $("btnApplyPolicies").addEventListener("click", async () => {
+    const blockedUrls = $("sBlockedUrls").value
+      .split(/\r?\n/)
+      .map((u) => u.trim())
+      .filter(Boolean);
+    try {
+      const res = await callHost("applyPolicies", {
+        lockDevTools: $("sLockDevTools").checked,
+        blockExtensions: $("sBlockExtensions").checked,
+        blockedUrls
+      });
+      state.settings = res.settings || state.settings;
+      state.policyStatus = res.policyStatus || state.policyStatus;
+      renderPolicyStatus();
+      toast(res.message || "Policies applied!", "success");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  let pendingUpdate = null;
+
+  async function runUpdateCheck(silent = false) {
+    try {
+      const res = await callHost("checkUpdates");
+      pendingUpdate = res;
+      if (res.hasAppUpdate || res.hasEngineUpdate) {
+        $("updateBanner").style.display = "flex";
+        const parts = [];
+        if (res.hasAppUpdate) parts.push(`App v${res.latestAppVersion}`);
+        if (res.hasEngineUpdate) parts.push(`Engine v${res.latestEngineVersion}`);
+        $("updateBannerTitle").textContent = "Update Available:";
+        $("updateBannerText").textContent = ` ${parts.join(" · ")}${res.releaseNotes ? " — " + res.releaseNotes : ""}`;
+      } else {
+        $("updateBanner").style.display = "none";
+      }
+      if (!silent || res.rulesUpdated) {
+        toast(res.message || "Up to date", res.rulesUpdated ? "success" : "info");
+      }
+    } catch (err) {
+      if (!silent) toast("Update check failed: " + err.message, "error");
+    }
+  }
+
+  $("btnCheckUpdates").addEventListener("click", () => runUpdateCheck(false));
+
+  $("btnUpdateNow").addEventListener("click", async () => {
+    if (!pendingUpdate) return;
+    try {
+      if (pendingUpdate.hasEngineUpdate) {
+        const engRes = await callHost("downloadEngine");
+        state.engineAvailable = engRes.engineAvailable;
+        state.resolvedEnginePath = engRes.resolvedEnginePath;
+        renderEngineStatus();
+        toast(engRes.message || "Engine updated!", "success");
+      }
+      if (pendingUpdate.hasAppUpdate) {
+        const appRes = await callHost("applyAppUpdate");
+        toast(appRes.message || "Restarting...", "info");
+      } else {
+        $("updateBanner").style.display = "none";
+      }
+    } catch (err) {
+      toast(err.message, "error");
+    }
   });
 
   async function init() {
@@ -584,11 +670,16 @@
       state.resolvedEnginePath = data.resolvedEnginePath || "";
       state.storageRoot = data.storageRoot || "";
       state.brandFilePath = data.brandFilePath || "";
+      state.policyStatus = data.policyStatus || {};
 
       applyBrandTheme();
       renderEngineStatus();
       renderProfiles();
       renderProxies();
+
+      if (state.settings.autoCheckUpdates !== false && (state.settings.manifestUrl || state.brand.manifestUrl)) {
+        runUpdateCheck(true);
+      }
     } catch (err) {
       toast("Failed to load app state: " + err.message, "error");
     }

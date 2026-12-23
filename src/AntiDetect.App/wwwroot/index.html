@@ -65,7 +65,25 @@
 
     <!-- Main Content -->
     <main class="main-area">
-      <!-- Top Update Banner (used in Phase 3) -->
+      <!-- Top Update Banner (Phase 3) -->
+      <div class="banner update-banner" id="updateBanner" style="display:none">
+        <div>
+          <strong id="updateBannerTitle">Update available</strong>
+          <span id="updateBannerText"></span>
+        </div>
+        <button class="btn btn-sm btn-primary" id="btnUpdateNow">Update Now</button>
+      </div>
+
+      <!-- Download Progress Banner -->
+      <div class="banner progress-banner" id="progressBanner" style="display:none">
+        <div class="progress-row">
+          <span id="progressText">Downloading...</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      </div>
+
+      <!-- Engine Missing Banner -->
       <div class="banner warning-banner" id="engineBanner" style="display:none">
         <div>
           <strong>Engine not found:</strong>
@@ -271,6 +289,26 @@
             <div class="btn-row">
               <button class="btn btn-sm btn-outline" id="btnOpenRootFolder">Open Data Root</button>
               <button class="btn btn-sm btn-outline" id="btnOpenEngineFolder">Open Engine Folder</button>
+              <button class="btn btn-sm btn-outline" id="btnOpenRulesFolder">Open Rules Folder</button>
+            </div>
+          </div>
+          <div class="panel-card">
+            <h3>Security &amp; Enterprise Policies (Phase 2)</h3>
+            <p class="muted">Applies under <code>HKCU\Software\Policies\Chromium</code> (no Admin required, does not affect regular Google Chrome).</p>
+            <label class="checkbox-row">
+              <input type="checkbox" id="sLockDevTools" />
+              <span>Disable DevTools / F12 / Inspect (<code>DeveloperToolsAvailability: 2</code>)</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="sBlockExtensions" />
+              <span>Block unauthorized extensions (<code>ExtensionInstallBlocklist: ["*"]</code>)</span>
+            </label>
+            <label>Blocked URLs (one per line, optional)
+              <textarea id="sBlockedUrls" rows="3" placeholder="chrome://extensions&#10;chrome://flags"></textarea>
+            </label>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-primary" id="btnApplyPolicies">Apply Policies</button>
+              <span class="muted" id="policyStatusText" style="align-self:center;"></span>
             </div>
           </div>
         </div>

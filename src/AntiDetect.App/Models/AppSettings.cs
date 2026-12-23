@@ -24,4 +24,13 @@ public sealed class AppSettings
 
     [JsonPropertyName("enableCdpPort")]
     public bool EnableCdpPort { get; set; } = true;
+
+    [JsonPropertyName("lockDevTools")]
+    public bool LockDevTools { get; set; } = false;
+
+    [JsonPropertyName("blockExtensions")]
+    public bool BlockExtensions { get; set; } = false;
+
+    [JsonPropertyName("blockedUrls")]
+    public List<string> BlockedUrls { get; set; } = new();
 }
