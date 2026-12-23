@@ -1,0 +1,103 @@
+using System.Text.Json.Serialization;
+
+namespace AntiDetect.App.Models;
+
+public sealed class ProxyConfig
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("protocol")]
+    public string Protocol { get; set; } = "http";
+
+    [JsonPropertyName("host")]
+    public string Host { get; set; } = "";
+
+    [JsonPropertyName("port")]
+    public int Port { get; set; } = 8080;
+
+    [JsonPropertyName("username")]
+    public string Username { get; set; } = "";
+
+    [JsonPropertyName("password")]
+    public string Password { get; set; } = "";
+
+    [JsonPropertyName("country")]
+    public string Country { get; set; } = "";
+
+    [JsonPropertyName("changeIpUrl")]
+    public string ChangeIpUrl { get; set; } = "";
+
+    public string ToServerArg()
+    {
+        if (string.IsNullOrWhiteSpace(Host)) return "";
+        var scheme = string.IsNullOrWhiteSpace(Protocol) ? "http" : Protocol.ToLowerInvariant();
+        return $"{scheme}://{Host.Trim()}:{Port}";
+    }
+}
+
+public sealed class BrowserProfile
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "New Profile";
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "ready"; // ready | running | error
+
+    [JsonPropertyName("notes")]
+    public string Notes { get; set; } = "";
+
+    [JsonPropertyName("tags")]
+    public List<string> Tags { get; set; } = new();
+
+    [JsonPropertyName("folder")]
+    public string Folder { get; set; } = "Default";
+
+    [JsonPropertyName("platform")]
+    public string Platform { get; set; } = "windows"; // windows | macos | linux
+
+    [JsonPropertyName("platformVersion")]
+    public string PlatformVersion { get; set; } = "15.0.0";
+
+    [JsonPropertyName("browserBrand")]
+    public string BrowserBrand { get; set; } = "Chrome";
+
+    [JsonPropertyName("cpuCores")]
+    public int CpuCores { get; set; } = 8;
+
+    [JsonPropertyName("seed")]
+    public int Seed { get; set; } = Random.Shared.Next(10000, 999999999);
+
+    [JsonPropertyName("timezone")]
+    public string Timezone { get; set; } = "America/New_York";
+
+    [JsonPropertyName("language")]
+    public string Language { get; set; } = "en-US";
+
+    [JsonPropertyName("country")]
+    public string Country { get; set; } = "US";
+
+    [JsonPropertyName("startUrl")]
+    public string StartUrl { get; set; } = "https://browserleaks.com/ip";
+
+    [JsonPropertyName("proxyId")]
+    public string? ProxyId { get; set; }
+
+    [JsonPropertyName("proxyOverride")]
+    public string ProxyOverride { get; set; } = "";
+
+    [JsonPropertyName("debugPort")]
+    public int DebugPort { get; set; }
+
+    [JsonPropertyName("lastLaunchedAt")]
+    public DateTime? LastLaunchedAt { get; set; }
+
+    [JsonPropertyName("createdAt")]
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}

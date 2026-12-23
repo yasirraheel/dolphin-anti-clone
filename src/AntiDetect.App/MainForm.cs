@@ -1,0 +1,390 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using AntiDetect.App.Models;
+using AntiDetect.App.Services;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace AntiDetect.App;
+
+public sealed class MainForm : Form
+{
+    private readonly BrandService _brandService;
+    private readonly StorageService _storage;
+    private readonly BrowserLauncher _launcher;
+    private readonly WebView2 _webView;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true
+    };
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    public MainForm(BrandService brandService, StorageService storage, BrowserLauncher launcher)
+    {
+        _brandService = brandService;
+        _storage = storage;
+        _launcher = launcher;
+
+        Text = $"{_brandService.Current.AppName} — {_brandService.Current.Tagline}";
+        Width = 1360;
+        Height = 840;
+        MinimumSize = new Size(1024, 640);
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = ColorTranslator.FromHtml(_brandService.Current.BgPrimary);
+
+        ApplyDarkTitleBar();
+
+        _webView = new WebView2
+        {
+            Dock = DockStyle.Fill,
+            DefaultBackgroundColor = ColorTranslator.FromHtml(_brandService.Current.BgPrimary)
+        };
+        Controls.Add(_webView);
+
+        _launcher.ProfileStateChanged += (profileId, running) =>
+        {
+            if (IsDisposed) return;
+            try
+            {
+                BeginInvoke(() => PostEvent("profileState", new { profileId, running }));
+            }
+            catch
+            {
+                // Ignore if window is closing
+            }
+        };
+
+        Load += async (_, _) => await InitializeWebViewAsync();
+        FormClosing += (_, _) => _launcher.StopAll();
+    }
+
+    private void ApplyDarkTitleBar()
+    {
+        try
+        {
+            int useDarkMode = 1;
+            DwmSetWindowAttribute(Handle, 20, ref useDarkMode, sizeof(int));
+        }
+        catch
+        {
+            // Ignore on older Windows builds
+        }
+    }
+
+    private async Task InitializeWebViewAsync()
+    {
+        try
+        {
+            var webViewDataDir = Path.Combine(_storage.TempDir, "webview2");
+            Directory.CreateDirectory(webViewDataDir);
+
+            var env = await CoreWebView2Environment.CreateAsync(null, webViewDataDir);
+            await _webView.EnsureCoreWebView2Async(env);
+
+            var settings = _webView.CoreWebView2.Settings;
+            settings.AreDefaultContextMenusEnabled = false;
+            settings.IsStatusBarEnabled = false;
+            settings.AreDevToolsEnabled = true;
+
+            var wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+            _webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                "app.local",
+                wwwroot,
+                CoreWebView2HostResourceAccessKind.Allow);
+
+            _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+            _webView.CoreWebView2.Navigate("https://app.local/index.html");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"WebView2 failed to initialize:\n{ex.Message}\n\nPlease make sure Microsoft Edge WebView2 Runtime is installed.",
+                _brandService.Current.AppName,
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        string? requestId = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("id", out var idEl))
+                requestId = idEl.GetString();
+
+            var action = root.GetProperty("action").GetString() ?? "";
+            var payload = root.TryGetProperty("payload", out var pEl) ? pEl : default;
+
+            object? result = HandleAction(action, payload);
+            PostResponse(requestId, true, result, null);
+        }
+        catch (Exception ex)
+        {
+            PostResponse(requestId, false, null, ex.Message);
+        }
+    }
+
+    private object? HandleAction(string action, JsonElement payload)
+    {
+        switch (action)
+        {
+            case "getInitState":
+                return BuildState();
+
+            case "saveProfile":
+            {
+                var incoming = payload.Deserialize<BrowserProfile>(JsonOptions)
+                               ?? throw new InvalidOperationException("Invalid profile payload.");
+                var profiles = _storage.LoadProfiles();
+                var idx = profiles.FindIndex(p => p.Id == incoming.Id);
+                if (string.IsNullOrWhiteSpace(incoming.Id))
+                    incoming.Id = Guid.NewGuid().ToString("N")[..12];
+                if (incoming.Seed <= 0)
+                    incoming.Seed = Random.Shared.Next(10000, 999999999);
+
+                if (idx >= 0)
+                {
+                    incoming.CreatedAt = profiles[idx].CreatedAt;
+                    incoming.LastLaunchedAt = profiles[idx].LastLaunchedAt;
+                    profiles[idx] = incoming;
+                }
+                else
+                {
+                    incoming.CreatedAt = DateTime.UtcNow;
+                    profiles.Insert(0, incoming);
+                }
+                _storage.SaveProfiles(profiles);
+                return new { profile = incoming, profiles };
+            }
+
+            case "deleteProfile":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                _launcher.Stop(id);
+                var profiles = _storage.LoadProfiles().Where(p => p.Id != id).ToList();
+                _storage.SaveProfiles(profiles);
+                _storage.DeleteProfileFolder(id);
+                return new { profiles };
+            }
+
+            case "bulkDeleteProfiles":
+            {
+                var ids = payload.GetProperty("ids").Deserialize<List<string>>() ?? new List<string>();
+                var idSet = new HashSet<string>(ids);
+                foreach (var id in ids)
+                {
+                    _launcher.Stop(id);
+                    _storage.DeleteProfileFolder(id);
+                }
+                var profiles = _storage.LoadProfiles().Where(p => !idSet.Contains(p.Id)).ToList();
+                _storage.SaveProfiles(profiles);
+                return new { profiles };
+            }
+
+            case "duplicateProfile":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                var profiles = _storage.LoadProfiles();
+                var src = profiles.FirstOrDefault(p => p.Id == id)
+                          ?? throw new InvalidOperationException("Profile not found.");
+                var copy = new BrowserProfile
+                {
+                    Id = Guid.NewGuid().ToString("N")[..12],
+                    Name = $"{src.Name} (Copy)",
+                    Notes = src.Notes,
+                    Tags = new List<string>(src.Tags),
+                    Folder = src.Folder,
+                    Platform = src.Platform,
+                    PlatformVersion = src.PlatformVersion,
+                    BrowserBrand = src.BrowserBrand,
+                    CpuCores = src.CpuCores,
+                    Seed = Random.Shared.Next(10000, 999999999),
+                    Timezone = src.Timezone,
+                    Language = src.Language,
+                    Country = src.Country,
+                    StartUrl = src.StartUrl,
+                    ProxyId = src.ProxyId,
+                    ProxyOverride = src.ProxyOverride,
+                    CreatedAt = DateTime.UtcNow
+                };
+                profiles.Insert(0, copy);
+                _storage.SaveProfiles(profiles);
+                return new { profile = copy, profiles };
+            }
+
+            case "launchProfile":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                var profiles = _storage.LoadProfiles();
+                var profile = profiles.FirstOrDefault(p => p.Id == id)
+                              ?? throw new InvalidOperationException("Profile not found.");
+                var proxies = _storage.LoadProxies();
+                var proxy = string.IsNullOrWhiteSpace(profile.ProxyId)
+                    ? null
+                    : proxies.FirstOrDefault(p => p.Id == profile.ProxyId);
+                var appSettings = _storage.LoadSettings();
+
+                var (ok, message, debugPort) = _launcher.Launch(profile, proxy, appSettings);
+                if (!ok)
+                    throw new InvalidOperationException(message);
+
+                profile.DebugPort = debugPort;
+                profile.LastLaunchedAt = DateTime.UtcNow;
+                _storage.SaveProfiles(profiles);
+                return new { message, debugPort, running = true };
+            }
+
+            case "stopProfile":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                _launcher.Stop(id);
+                return new { running = false };
+            }
+
+            case "saveProxy":
+            {
+                var incoming = payload.Deserialize<ProxyConfig>(JsonOptions)
+                               ?? throw new InvalidOperationException("Invalid proxy payload.");
+                if (string.IsNullOrWhiteSpace(incoming.Id))
+                    incoming.Id = Guid.NewGuid().ToString("N")[..12];
+                var proxies = _storage.LoadProxies();
+                var idx = proxies.FindIndex(p => p.Id == incoming.Id);
+                if (idx >= 0) proxies[idx] = incoming;
+                else proxies.Insert(0, incoming);
+                _storage.SaveProxies(proxies);
+                return new { proxy = incoming, proxies };
+            }
+
+            case "deleteProxy":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                var proxies = _storage.LoadProxies().Where(p => p.Id != id).ToList();
+                _storage.SaveProxies(proxies);
+                return new { proxies };
+            }
+
+            case "saveSettings":
+            {
+                var incoming = payload.Deserialize<AppSettings>(JsonOptions)
+                               ?? throw new InvalidOperationException("Invalid settings payload.");
+                _storage.SaveSettings(incoming);
+                return new
+                {
+                    settings = incoming,
+                    engineAvailable = _launcher.IsEngineAvailable(incoming),
+                    resolvedEnginePath = _launcher.ResolveEnginePath(incoming)
+                };
+            }
+
+            case "saveBrand":
+            {
+                var incoming = payload.Deserialize<BrandConfig>(JsonOptions)
+                               ?? throw new InvalidOperationException("Invalid brand payload.");
+                var saved = _brandService.SaveBrand(incoming);
+                Text = $"{saved.AppName} — {saved.Tagline}";
+                return new
+                {
+                    brand = saved,
+                    logoDataUri = _brandService.LogoDataUri
+                };
+            }
+
+            case "browseEngine":
+            {
+                using var dlg = new OpenFileDialog
+                {
+                    Title = "Select Fingerprint-Chromium chrome.exe",
+                    Filter = "Chrome Executable (chrome.exe)|chrome.exe|Executables (*.exe)|*.exe",
+                    CheckFileExists = true
+                };
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                    return new { path = dlg.FileName };
+                return new { path = (string?)null };
+            }
+
+            case "openFolder":
+            {
+                var kind = payload.TryGetProperty("kind", out var kEl) ? kEl.GetString() : "root";
+                string target = kind switch
+                {
+                    "profiles" => _storage.ProfilesDir,
+                    "engine" => _storage.EngineDir,
+                    "rules" => _storage.RulesDir,
+                    "brand" => _brandService.BrandDirectory,
+                    "profile" => _storage.GetProfileDataDir(payload.GetProperty("profileId").GetString() ?? ""),
+                    _ => _storage.RootDir
+                };
+                Directory.CreateDirectory(target);
+                Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
+                return new { opened = target };
+            }
+
+            case "openExternal":
+            {
+                var url = payload.GetProperty("url").GetString() ?? "";
+                if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                    url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                {
+                    Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+                }
+                return new { ok = true };
+            }
+
+            case "checkUpdates":
+            {
+                var s = _storage.LoadSettings();
+                var hasManifest = !string.IsNullOrWhiteSpace(s.ManifestUrl);
+                return new
+                {
+                    hasUpdate = false,
+                    currentVersion = _brandService.Current.AppVersion,
+                    manifestConfigured = hasManifest,
+                    message = hasManifest
+                        ? "Online manifest updater will be activated in Phase 3."
+                        : "Set a remote manifest.json URL in Settings to enable server-driven updates."
+                };
+            }
+
+            default:
+                throw new InvalidOperationException($"Unknown action: {action}");
+        }
+    }
+
+    private object BuildState()
+    {
+        var settings = _storage.LoadSettings();
+        return new
+        {
+            brand = _brandService.Current,
+            logoDataUri = _brandService.LogoDataUri,
+            settings,
+            profiles = _storage.LoadProfiles(),
+            proxies = _storage.LoadProxies(),
+            runningIds = _launcher.GetRunningProfileIds(),
+            engineAvailable = _launcher.IsEngineAvailable(settings),
+            resolvedEnginePath = _launcher.ResolveEnginePath(settings),
+            storageRoot = _storage.RootDir,
+            brandFilePath = _brandService.BrandFilePath
+        };
+    }
+
+    private void PostResponse(string? id, bool ok, object? data, string? error)
+    {
+        var json = JsonSerializer.Serialize(new { type = "response", id, ok, data, error }, JsonOptions);
+        _webView.CoreWebView2?.PostWebMessageAsJson(json);
+    }
+
+    private void PostEvent(string eventName, object data)
+    {
+        var json = JsonSerializer.Serialize(new { type = "event", name = eventName, data }, JsonOptions);
+        _webView.CoreWebView2?.PostWebMessageAsJson(json);
+    }
+}

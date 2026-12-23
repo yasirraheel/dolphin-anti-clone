@@ -1,0 +1,20 @@
+{
+  "appName": "AntiDetect",
+  "shortName": "AD",
+  "tagline": "Isolated Browser Manager",
+  "appVersion": "1.0.0",
+  "dataFolderName": "AntiDetect",
+  "accentColor": "#8b5cf6",
+  "accentHover": "#7c3aed",
+  "bgPrimary": "#111318",
+  "bgSecondary": "#171a21",
+  "bgSurface": "#1e222b",
+  "borderColor": "#2a2f3a",
+  "supportUrl": "https://github.com/yasirraheel/dolphin-anti-clone",
+  "websiteUrl": "https://github.com/yasirraheel/dolphin-anti-clone",
+  "manifestUrl": "",
+  "defaultEnginePath": "G:\\FingerprintChromium\\chrome.exe",
+  "planBadge": "PRO",
+  "showPoweredBy": false,
+  "poweredByText": ""
+}

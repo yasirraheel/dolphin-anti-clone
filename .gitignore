@@ -1,0 +1,30 @@
+# Build artifacts
+bin/
+obj/
+publish/
+dist/
+out/
+
+# Heavy binaries & installers (NEVER commit to git)
+*.exe
+*.dll
+*.pdb
+*.zip
+*.7z
+*.rar
+*.msi
+
+# Runtime user data
+profiles/
+engine/
+rules/
+temp/
+*.log
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+*.user
