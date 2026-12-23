@@ -9,13 +9,15 @@ namespace AntiDetect.App.Services;
 public sealed class BrowserLauncher
 {
     private readonly StorageService _storage;
+    private readonly CdpInjectorService _cdpInjector;
     private readonly ConcurrentDictionary<string, Process> _running = new();
 
     public event Action<string, bool>? ProfileStateChanged;
 
-    public BrowserLauncher(StorageService storage)
+    public BrowserLauncher(StorageService storage, CdpInjectorService cdpInjector)
     {
         _storage = storage;
+        _cdpInjector = cdpInjector;
     }
 
     public string ResolveEnginePath(AppSettings settings)
@@ -130,6 +132,7 @@ public sealed class BrowserLauncher
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) =>
             {
+                _cdpInjector.StopWatching(profile.Id);
                 _running.TryRemove(profile.Id, out _);
                 ProfileStateChanged?.Invoke(profile.Id, false);
             };
@@ -137,6 +140,10 @@ public sealed class BrowserLauncher
             _running[profile.Id] = process;
             profile.DebugPort = debugPort;
             profile.LastLaunchedAt = DateTime.UtcNow;
+
+            if (debugPort > 0)
+                _cdpInjector.StartWatching(profile.Id, debugPort);
+
             ProfileStateChanged?.Invoke(profile.Id, true);
 
             return (true, "Launched", debugPort);
@@ -149,6 +156,7 @@ public sealed class BrowserLauncher
 
     public bool Stop(string profileId)
     {
+        _cdpInjector.StopWatching(profileId);
         if (!_running.TryRemove(profileId, out var proc))
             return false;
 
