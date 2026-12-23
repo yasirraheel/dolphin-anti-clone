@@ -676,6 +676,58 @@
     });
   }
 
+  function formatDropdownCredits() {
+    if (creditState.unlimited || creditState.credits === -1) return "Unlimited Credits";
+    if (creditState.credits == null) return "... Credits";
+    return `${creditState.credits} Credits`;
+  }
+
+  function applyFlowAccountMenuManipulation() {
+    if (!FLOW_HOST) return;
+
+    // 1. Hide Upgrade, Manage subscription, Sign out of all accounts, Switch account
+    document.querySelectorAll("a, button, [role='button'], [role='menuitem']").forEach((el) => {
+      if (el.closest?.("#" + FLOW_PANEL_ID) || el.closest?.("#__ad_modal_host__")) return;
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+      if (
+        txt === "manage subscription" ||
+        txt === "sign out of all accounts" ||
+        txt === "sign out" ||
+        txt === "upgrade" ||
+        txt === "switch account"
+      ) {
+        el.setAttribute("data-ad-signout-hidden", "1");
+      }
+    });
+
+    // 2. Replace Google Flow credits number inside the account dropdown with OUR user credits
+    const targetCreditsText = formatDropdownCredits();
+    const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+      if (!parent || parent.closest?.("#" + FLOW_PANEL_ID) || parent.closest?.("#__ad_modal_host__")) continue;
+      const raw = (node.nodeValue || "").trim();
+      if (!raw) continue;
+
+      if (/^\d[\d,]*\s+Google\s+Flow\s+credits?$/i.test(raw) || (parent.dataset?.adCreditsReplaced === "1" && raw !== targetCreditsText)) {
+        if (node.nodeValue !== targetCreditsText) node.nodeValue = targetCreditsText;
+        parent.dataset.adCreditsReplaced = "1";
+        // Make link non-clickable so user can't navigate to Google billing
+        const a = parent.closest("a");
+        if (a) {
+          a.style.pointerEvents = "none";
+          a.style.textDecoration = "none";
+        }
+      } else if (/^Credits\s+refresh\s+daily/i.test(raw)) {
+        const sub = creditState.unlimited || creditState.credits === -1
+          ? "Managed by " + BRAND
+          : `${creditState.generationCost || 10} credits per generation`;
+        if (node.nodeValue !== sub) node.nodeValue = sub;
+      }
+    }
+  }
+
   function applyFlowIsolation(rule) {
     const cfg = rule.flowIsolation;
     if (!cfg || !cfg.enabled) return;
@@ -683,6 +735,7 @@
 
     hideNativeHomeProjects();
     disableFlowAgentAndSidePanel();
+    applyFlowAccountMenuManipulation();
     installGenerationCreditGuard();
     watchGenerationFailures();
     autoTrackCurrentProject();
@@ -732,8 +785,36 @@
     scheduled = true;
     setTimeout(() => {
       scheduled = false;
-      applyAll();
+      // Ensure creditState is fetched on non-home Flow pages too (so account dropdown shows real balance immediately)
+  if (FLOW_HOST && API && TOKEN) {
+    apiFetch("/api/credits").then((crRes) => {
+      if (crRes) {
+        creditState = {
+          credits: crRes.credits,
+          generationCost: crRes.generationCost ?? 10,
+          unlimited: !!crRes.unlimited
+        };
+        scheduleApply();
+      }
+    }).catch(() => {});
+  }
+
+  applyAll();
     }, 200);
+  }
+
+  // Ensure creditState is fetched on non-home Flow pages too (so account dropdown shows real balance immediately)
+  if (FLOW_HOST && API && TOKEN) {
+    apiFetch("/api/credits").then((crRes) => {
+      if (crRes) {
+        creditState = {
+          credits: crRes.credits,
+          generationCost: crRes.generationCost ?? 10,
+          unlimited: !!crRes.unlimited
+        };
+        scheduleApply();
+      }
+    }).catch(() => {});
   }
 
   applyAll();

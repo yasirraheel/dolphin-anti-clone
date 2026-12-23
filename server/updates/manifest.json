@@ -2,11 +2,11 @@
     "appSha256":  "",
     "engineVersion":  "148.0.7778.215",
     "appVersion":  "1.0.0",
-    "releaseNotes":  "Fix initial-load CDP timing so Flow manipulation applies immediately without refresh",
-    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-8.zip",
+    "releaseNotes":  "Keep account DP visible; replace Google Flow credits with user credits; hide Manage subscription, Sign out of all accounts, Upgrade \u0026 Switch account",
+    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-9.zip",
     "engineSha256":  "",
-    "rulesVersion":  "8",
+    "rulesVersion":  "9",
     "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.0.zip",
     "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "D223DAE919E8194F9DBF097925C6E5B28C12B9AF237177ADA13ADD0DEA4F7D84"
+    "rulesSha256":  "BB2A723B0AE1C3E3507CEEF3D9966B01B18F6387E9FE2C734DB1D2CCB2E3FDF3"
 }

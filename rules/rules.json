@@ -1,5 +1,5 @@
 {
-  "version": "8",
+  "version": "9",
   "enabled": true,
   "rules": [
     {
@@ -7,8 +7,6 @@
       "match": "flow.google.com",
       "enabled": true,
       "hideSelectors": [
-        "a[aria-label*='Google Account']",
-        "button[aria-label*='Google Account']",
         "a[aria-label*='Google apps']",
         "button[aria-label*='Google apps']"
       ],
@@ -22,8 +20,6 @@
       "match": "labs.google",
       "enabled": true,
       "hideSelectors": [
-        "a[aria-label*='Google Account']",
-        "button[aria-label*='Google Account']",
         "a[aria-label*='Google apps']",
         "button[aria-label*='Google apps']"
       ],
