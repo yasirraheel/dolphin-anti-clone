@@ -279,12 +279,18 @@ public sealed class MainForm : Form
                     var profile = _storage.LoadProfiles().FirstOrDefault(p => p.Id == id);
                     if (profile != null && profile.DebugPort > 0)
                     {
+                        PostEvent("syncStatus", new { profileId = id, state = "syncing", message = $"Syncing \"{profile.Name}\" cookies to server..." });
                         try
                         {
+                            await _cloudSync.PushProfileAsync(profile);
                             var cookiesJson = await _cdpInjector.ExportCookiesAsync(profile.DebugPort);
                             syncedCookies = await _cloudSync.UploadCookiesEncryptedAsync(id, cookiesJson);
+                            PostEvent("syncStatus", new { profileId = id, state = "done", message = $"Synced {syncedCookies} cookies for \"{profile.Name}\" to server!" });
                         }
-                        catch { }
+                        catch (Exception ex)
+                        {
+                            PostEvent("syncStatus", new { profileId = id, state = "error", message = $"Cloud sync failed: {ex.Message}" });
+                        }
                     }
                 }
                 _launcher.Stop(id);

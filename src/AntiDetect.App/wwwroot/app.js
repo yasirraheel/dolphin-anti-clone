@@ -66,6 +66,11 @@
         if (running) state.runningIds.add(profileId);
         else state.runningIds.delete(profileId);
         renderProfiles();
+      } else if (msg.type === "event" && msg.name === "syncStatus") {
+        const { state: s, message } = msg.data || {};
+        if (message) {
+          toast(message, s === "done" ? "success" : s === "error" ? "error" : "info");
+        }
       } else if (msg.type === "event" && msg.name === "updateProgress") {
         const { percent, status } = msg.data || {};
         const banner = $("progressBanner");
@@ -599,10 +604,14 @@
         renderProfiles();
         toast(`Profile launched (CDP: ${res.debugPort || "off"})`, "success");
       } else if (action === "stop") {
-        await callHost("stopProfile", { id });
+        btn.disabled = true;
+        btn.textContent = "Syncing...";
+        const res = await callHost("stopProfile", { id });
         state.runningIds.delete(id);
         renderProfiles();
-        toast("Profile stopped", "info");
+        if (!res.syncedCookies) {
+          toast("Profile stopped", "info");
+        }
       } else if (action === "edit") {
         const p = state.profiles.find((x) => x.id === id);
         if (p) openProfileModal(p);
