@@ -46,6 +46,9 @@ public sealed class BrandConfig
     [JsonPropertyName("manifestUrl")]
     public string ManifestUrl { get; set; } = "";
 
+    [JsonPropertyName("apiBaseUrl")]
+    public string ApiBaseUrl { get; set; } = "https://antidetect.previewforge.online";
+
     [JsonPropertyName("defaultEnginePath")]
     public string DefaultEnginePath { get; set; } = @"G:\FingerprintChromium\chrome.exe";
 

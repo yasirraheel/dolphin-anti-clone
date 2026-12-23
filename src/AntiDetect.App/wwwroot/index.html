@@ -40,6 +40,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 4a2 2 0 1 1 4 0v2h2a1 1 0 0 1 1 1v4h-2a2 2 0 1 0 0 4h2v4a1 1 0 0 1-1 1h-4v-2a2 2 0 1 0-4 0v2H5a1 1 0 0 1-1-1v-4h2a2 2 0 1 0 0-4H4V7a1 1 0 0 1 1-1h5V4z"/></svg>
           <span>Extensions</span>
         </button>
+        <button class="nav-item" data-view="account">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span id="navAccountLabel">Cloud Sync</span>
+        </button>
         <button class="nav-item" data-view="branding">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4L4.2 8.7l5.4-.8L12 3z"/></svg>
           <span>White-Label</span>
@@ -202,6 +206,79 @@
         <div class="placeholder-card">
           <h3>Extension Policy Control (Phase 2)</h3>
           <p>Block unauthorized extensions (<code>ExtensionInstallBlocklist: ["*"]</code>) and force-install approved ones per profile.</p>
+        </div>
+      </section>
+
+      <!-- VIEW: CLOUD ACCOUNT / SYNC -->
+      <section class="view" id="view-account">
+        <header class="topbar">
+          <h1>Cloud Account &amp; Sync</h1>
+          <div class="topbar-right" id="cloudTopActions" style="display:none">
+            <button class="btn btn-sm btn-outline" id="btnCloudPushAll">Upload Local</button>
+            <button class="btn btn-sm btn-primary" id="btnCloudSyncPull">Sync Now</button>
+            <button class="btn btn-sm btn-outline" id="btnCloudLogout">Sign out</button>
+          </div>
+        </header>
+
+        <!-- Signed Out Card -->
+        <div class="card-grid" id="cloudAuthCard">
+          <div class="panel-card" style="max-width:440px;">
+            <h3>Sign in / Create Account</h3>
+            <p class="muted">Sync profiles, proxies, and AES-256 encrypted cookies across all your PCs.</p>
+            <label>Server URL
+              <input type="text" id="cApiUrl" placeholder="https://antidetect.previewforge.online" />
+            </label>
+            <label>Display Name (for Sign Up)
+              <input type="text" id="cDisplayName" placeholder="Your name" />
+            </label>
+            <label>Email
+              <input type="text" id="cEmail" placeholder="you@example.com" />
+            </label>
+            <label>Password
+              <input type="password" id="cPassword" placeholder="Minimum 6 characters" />
+            </label>
+            <div id="c2faBox" style="display:none">
+              <label>6-digit Authenticator Code (2FA)
+                <input type="text" id="c2faCode" placeholder="123456" maxlength="6" />
+              </label>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnCloudLogin">Sign in</button>
+              <button class="btn btn-outline" id="btnCloudRegister">Create Account</button>
+              <button class="btn btn-primary" id="btnCloudVerify2fa" style="display:none">Verify 2FA</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Signed In Card -->
+        <div class="card-grid" id="cloudSignedInCard" style="display:none">
+          <div class="panel-card">
+            <h3>Active Session</h3>
+            <div class="info-box">
+              <div><strong>Email:</strong> <span id="cUserEmail"></span></div>
+              <div><strong>Server:</strong> <span id="cUserServer"></span></div>
+              <div><strong>2FA Status:</strong> <span id="cUser2faStatus"></span></div>
+            </div>
+            <p class="muted">Cookies are encrypted locally with <strong>AES-256-GCM</strong> before upload. Stopping a profile automatically syncs its cookies to the server.</p>
+          </div>
+          <div class="panel-card">
+            <h3>Two-Factor Authentication (2FA)</h3>
+            <p class="muted">Protect your cloud profiles with Google Authenticator or Authy (TOTP).</p>
+            <div id="c2faSetupArea" style="display:none">
+              <div class="info-box">
+                <strong>Secret Key (Add to Authenticator):</strong>
+                <div id="c2faSecret" style="margin-top:4px;font-family:Consolas,monospace;color:#fff;user-select:text;"></div>
+              </div>
+            </div>
+            <label>6-digit Authenticator Code
+              <input type="text" id="cManage2faCode" placeholder="123456" maxlength="6" />
+            </label>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-outline" id="btnSetup2fa">Generate 2FA Key</button>
+              <button class="btn btn-sm btn-primary" id="btnEnable2fa">Enable 2FA</button>
+              <button class="btn btn-sm btn-stop" id="btnDisable2fa">Disable 2FA</button>
+            </div>
+          </div>
         </div>
       </section>
 

@@ -358,7 +358,144 @@
     document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${viewName}`));
     if (viewName === "settings") fillSettingsForm();
     if (viewName === "branding") fillBrandForm();
+    if (viewName === "account") renderCloudAuth();
   }
+
+  let pending2fa = null;
+
+  function renderCloudAuth() {
+    const a = state.cloudAuth || {};
+    const loggedIn = !!a.authenticated;
+    $("cloudAuthCard").style.display = loggedIn ? "none" : "grid";
+    $("cloudSignedInCard").style.display = loggedIn ? "grid" : "none";
+    $("cloudTopActions").style.display = loggedIn ? "flex" : "none";
+    $("navAccountLabel").textContent = loggedIn ? (a.email || "Account").split("@")[0] : "Cloud Sync";
+    $("cApiUrl").value = a.apiBaseUrl || state.brand.apiBaseUrl || "https://antidetect.previewforge.online";
+    if (loggedIn) {
+      $("cUserEmail").textContent = a.email || "";
+      $("cUserServer").textContent = a.apiBaseUrl || "";
+      $("cUser2faStatus").textContent = a.totpEnabled ? "Enabled" : "Disabled";
+      $("btnEnable2fa").style.display = a.totpEnabled ? "none" : "inline-flex";
+      $("btnDisable2fa").style.display = a.totpEnabled ? "inline-flex" : "none";
+    }
+  }
+
+  $("btnCloudLogin").addEventListener("click", async () => {
+    try {
+      const email = $("cEmail").value.trim();
+      const password = $("cPassword").value;
+      const apiUrl = $("cApiUrl").value.trim();
+      const res = await callHost("cloudLogin", { email, password, apiUrl });
+      if (res.requires2fa) {
+        pending2fa = { challengeToken: res.challengeToken, email, password, apiUrl: res.apiBaseUrl };
+        $("c2faBox").style.display = "block";
+        $("btnCloudVerify2fa").style.display = "inline-flex";
+        $("btnCloudLogin").style.display = "none";
+        $("btnCloudRegister").style.display = "none";
+        toast("Enter your 6-digit 2FA authenticator code", "info");
+        return;
+      }
+      state.cloudAuth = res.auth;
+      renderCloudAuth();
+      toast("Signed in! Pulling cloud profiles...", "success");
+      const sync = await callHost("cloudSyncPull");
+      state.profiles = sync.profiles || [];
+      state.proxies = sync.proxies || [];
+      renderProfiles();
+      renderProxies();
+      toast(sync.message || "Synced!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnCloudVerify2fa").addEventListener("click", async () => {
+    if (!pending2fa) return;
+    try {
+      const res = await callHost("cloudVerify2fa", {
+        ...pending2fa,
+        code: $("c2faCode").value.trim()
+      });
+      pending2fa = null;
+      $("c2faBox").style.display = "none";
+      $("btnCloudVerify2fa").style.display = "none";
+      $("btnCloudLogin").style.display = "inline-flex";
+      $("btnCloudRegister").style.display = "inline-flex";
+      state.cloudAuth = res.auth;
+      renderCloudAuth();
+      const sync = await callHost("cloudSyncPull");
+      state.profiles = sync.profiles || [];
+      state.proxies = sync.proxies || [];
+      renderProfiles();
+      renderProxies();
+      toast(sync.message || "2FA verified & synced!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnCloudRegister").addEventListener("click", async () => {
+    try {
+      const res = await callHost("cloudRegister", {
+        email: $("cEmail").value.trim(),
+        password: $("cPassword").value,
+        displayName: $("cDisplayName").value.trim(),
+        apiUrl: $("cApiUrl").value.trim()
+      });
+      state.cloudAuth = res.auth;
+      renderCloudAuth();
+      toast("Account created & signed in!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnCloudLogout").addEventListener("click", async () => {
+    const res = await callHost("cloudLogout");
+    state.cloudAuth = res.auth;
+    renderCloudAuth();
+    toast("Signed out", "info");
+  });
+
+  $("btnCloudSyncPull").addEventListener("click", async () => {
+    try {
+      const sync = await callHost("cloudSyncPull");
+      state.profiles = sync.profiles || [];
+      state.proxies = sync.proxies || [];
+      renderProfiles();
+      renderProxies();
+      toast(sync.message || "Synced!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnCloudPushAll").addEventListener("click", async () => {
+    try {
+      const res = await callHost("cloudPushAll");
+      toast(res.message || "Uploaded!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnSetup2fa").addEventListener("click", async () => {
+    try {
+      const res = await callHost("cloudSetup2fa");
+      $("c2faSetupArea").style.display = "block";
+      $("c2faSecret").textContent = res.secret || "";
+      toast("2FA key generated. Add it to Google Authenticator!", "info");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnEnable2fa").addEventListener("click", async () => {
+    try {
+      const res = await callHost("cloudEnable2fa", { code: $("cManage2faCode").value.trim() });
+      state.cloudAuth = res.auth;
+      $("c2faSetupArea").style.display = "none";
+      renderCloudAuth();
+      toast("2FA enabled!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnDisable2fa").addEventListener("click", async () => {
+    try {
+      const res = await callHost("cloudDisable2fa", { code: $("cManage2faCode").value.trim() });
+      state.cloudAuth = res.auth;
+      renderCloudAuth();
+      toast("2FA disabled.", "info");
+    } catch (err) { toast(err.message, "error"); }
+  });
 
   // Event Wiring
   document.querySelectorAll(".nav-item").forEach((btn) => {
@@ -715,11 +852,13 @@
       state.storageRoot = data.storageRoot || "";
       state.brandFilePath = data.brandFilePath || "";
       state.policyStatus = data.policyStatus || {};
+      state.cloudAuth = data.cloudAuth || { authenticated: false };
 
       applyBrandTheme();
       renderEngineStatus();
       renderProfiles();
       renderProxies();
+      renderCloudAuth();
 
       if (state.settings.autoCheckUpdates !== false && (state.settings.manifestUrl || state.brand.manifestUrl)) {
         runUpdateCheck(true);

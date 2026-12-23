@@ -1,0 +1,403 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/lib/db.php';
+require_once __DIR__ . '/lib/auth.php';
+require_once __DIR__ . '/lib/totp.php';
+
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Headers: Content-Type, Authorization');
+header('Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS');
+
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
+$method = $_SERVER['REQUEST_METHOD'];
+$uriPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$route = preg_replace('#^/api/?#', '', $uriPath);
+$route = trim($route ?? '', '/');
+
+try {
+    // 1. Health check
+    if ($method === 'GET' && ($route === '' || $route === 'health')) {
+        db()->query('SELECT 1');
+        json_response(['ok' => true, 'service' => app_config()['app_name'] ?? 'AntiDetect', 'time' => gmdate('c')]);
+    }
+
+    // 2. Register
+    if ($method === 'POST' && $route === 'register') {
+        $cfg = app_config();
+        if (isset($cfg['allow_registration']) && $cfg['allow_registration'] === false) {
+            json_response(['error' => 'Registration is disabled on this server.'], 403);
+        }
+        $body = json_input();
+        $email = strtolower(trim((string)($body['email'] ?? '')));
+        $password = (string)($body['password'] ?? '');
+        $name = trim((string)($body['displayName'] ?? ''));
+        $device = trim((string)($body['deviceName'] ?? 'Windows Desktop'));
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            json_response(['error' => 'Valid email address is required.'], 400);
+        }
+        if (strlen($password) < 6) {
+            json_response(['error' => 'Password must be at least 6 characters.'], 400);
+        }
+
+        $check = db()->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');
+        $check->execute([$email]);
+        if ($check->fetch()) {
+            json_response(['error' => 'An account with this email already exists.'], 409);
+        }
+
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $stmt = db()->prepare('INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)');
+        $stmt->execute([$email, $hash, mb_substr($name, 0, 120)]);
+        $userId = (int)db()->lastInsertId();
+
+        $token = create_session_token($userId, $device);
+        json_response([
+            'token' => $token,
+            'user' => ['id' => $userId, 'email' => $email, 'displayName' => $name, 'totpEnabled' => false],
+        ], 201);
+    }
+
+    // 3. Login
+    if ($method === 'POST' && $route === 'login') {
+        $body = json_input();
+        $email = strtolower(trim((string)($body['email'] ?? '')));
+        $password = (string)($body['password'] ?? '');
+        $device = trim((string)($body['deviceName'] ?? 'Windows Desktop'));
+
+        $stmt = db()->prepare('SELECT * FROM users WHERE email = ? LIMIT 1');
+        $stmt->execute([$email]);
+        $user = $stmt->fetch();
+
+        if (!$user || !password_verify($password, $user['password_hash'])) {
+            json_response(['error' => 'Invalid email or password.'], 401);
+        }
+
+        if ((bool)$user['totp_enabled'] && !empty($user['totp_secret'])) {
+            $challenge = create_pending_2fa((int)$user['id']);
+            json_response([
+                'requires2fa' => true,
+                'challengeToken' => $challenge,
+            ]);
+        }
+
+        $token = create_session_token((int)$user['id'], $device);
+        json_response(['token' => $token, 'user' => format_user($user)]);
+    }
+
+    // 4. Verify 2FA during login
+    if ($method === 'POST' && $route === '2fa/verify-login') {
+        $body = json_input();
+        $challenge = trim((string)($body['challengeToken'] ?? ''));
+        $code = trim((string)($body['code'] ?? ''));
+        $device = trim((string)($body['deviceName'] ?? 'Windows Desktop'));
+
+        if ($challenge === '' || $code === '') {
+            json_response(['error' => 'Challenge token and 6-digit code are required.'], 400);
+        }
+
+        $hash = hash('sha256', $challenge);
+        $stmt = db()->prepare(
+            'SELECT u.*, p.id AS challenge_id
+             FROM pending_2fa p
+             JOIN users u ON u.id = p.user_id
+             WHERE p.challenge_hash = ? AND p.expires_at > NOW()
+             LIMIT 1'
+        );
+        $stmt->execute([$hash]);
+        $row = $stmt->fetch();
+
+        if (!$row || empty($row['totp_secret'])) {
+            json_response(['error' => '2FA session expired. Please sign in again.'], 401);
+        }
+
+        if (!Totp::verify($row['totp_secret'], $code)) {
+            json_response(['error' => 'Invalid 2FA code.'], 401);
+        }
+
+        db()->prepare('DELETE FROM pending_2fa WHERE id = ?')->execute([(int)$row['challenge_id']]);
+        $token = create_session_token((int)$row['id'], $device);
+        json_response(['token' => $token, 'user' => format_user($row)]);
+    }
+
+    // Authenticated routes below
+    if ($method === 'GET' && $route === 'me') {
+        $user = require_auth();
+        json_response(['user' => format_user($user)]);
+    }
+
+    if ($method === 'POST' && $route === 'logout') {
+        $token = bearer_token();
+        if ($token) {
+            db()->prepare('DELETE FROM auth_sessions WHERE token_hash = ?')->execute([hash('sha256', $token)]);
+        }
+        json_response(['ok' => true]);
+    }
+
+    // 2FA Setup
+    if ($method === 'POST' && $route === '2fa/setup') {
+        $user = require_auth();
+        $secret = Totp::generateSecret(32);
+        db()->prepare('UPDATE users SET totp_secret = ?, totp_enabled = 0 WHERE id = ?')
+            ->execute([$secret, (int)$user['id']]);
+        $issuer = app_config()['app_name'] ?? 'AntiDetect';
+        json_response([
+            'secret' => $secret,
+            'otpAuthUri' => Totp::otpAuthUri($issuer, $user['email'], $secret),
+        ]);
+    }
+
+    // 2FA Enable
+    if ($method === 'POST' && $route === '2fa/enable') {
+        $user = require_auth();
+        $body = json_input();
+        $code = trim((string)($body['code'] ?? ''));
+        if (empty($user['totp_secret'])) {
+            json_response(['error' => 'Run 2FA setup first.'], 400);
+        }
+        if (!Totp::verify($user['totp_secret'], $code)) {
+            json_response(['error' => 'Invalid 6-digit authenticator code.'], 400);
+        }
+        db()->prepare('UPDATE users SET totp_enabled = 1 WHERE id = ?')->execute([(int)$user['id']]);
+        $user['totp_enabled'] = 1;
+        json_response(['ok' => true, 'user' => format_user($user)]);
+    }
+
+    // 2FA Disable
+    if ($method === 'POST' && $route === '2fa/disable') {
+        $user = require_auth();
+        $body = json_input();
+        $code = trim((string)($body['code'] ?? ''));
+        if ((bool)$user['totp_enabled'] && !Totp::verify((string)$user['totp_secret'], $code)) {
+            json_response(['error' => 'Enter a valid 6-digit authenticator code to disable 2FA.'], 400);
+        }
+        db()->prepare('UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE id = ?')
+            ->execute([(int)$user['id']]);
+        $user['totp_enabled'] = 0;
+        json_response(['ok' => true, 'user' => format_user($user)]);
+    }
+
+    // Profiles: List
+    if ($method === 'GET' && $route === 'profiles') {
+        $user = require_auth();
+        $stmt = db()->prepare(
+            'SELECT p.*, COALESCE(c.cookie_count, 0) AS cookie_count, c.updated_at AS cookies_updated_at
+             FROM profiles p
+             LEFT JOIN profile_cookies c ON c.user_id = p.user_id AND c.profile_id = p.id
+             WHERE p.user_id = ?
+             ORDER BY p.created_at DESC'
+        );
+        $stmt->execute([(int)$user['id']]);
+        $rows = $stmt->fetchAll();
+
+        $profiles = array_map(static function (array $r): array {
+            $tags = json_decode((string)($r['tags_json'] ?? '[]'), true);
+            return [
+                'id' => $r['id'],
+                'name' => $r['name'],
+                'notes' => $r['notes'] ?? '',
+                'tags' => is_array($tags) ? $tags : [],
+                'folder' => $r['folder'],
+                'platform' => $r['platform'],
+                'platformVersion' => $r['platform_version'],
+                'browserBrand' => $r['browser_brand'],
+                'cpuCores' => (int)$r['cpu_cores'],
+                'seed' => (int)$r['seed'],
+                'timezone' => $r['timezone'],
+                'language' => $r['language'],
+                'country' => $r['country'],
+                'startUrl' => $r['start_url'],
+                'proxyId' => $r['proxy_id'],
+                'proxyOverride' => $r['proxy_override'],
+                'lastLaunchedAt' => $r['last_launched_at'],
+                'createdAt' => $r['created_at'],
+                'cookieCount' => (int)$r['cookie_count'],
+            ];
+        }, $rows);
+
+        json_response(['profiles' => $profiles]);
+    }
+
+    // Profiles: Save (upsert)
+    if ($method === 'POST' && $route === 'profiles/save') {
+        $user = require_auth();
+        $p = json_input();
+        $id = trim((string)($p['id'] ?? ''));
+        if ($id === '') {
+            json_response(['error' => 'Profile id is required.'], 400);
+        }
+
+        $tagsJson = json_encode(array_values(array_filter((array)($p['tags'] ?? []))));
+        $createdAt = gmdate('Y-m-d H:i:s');
+        $lastLaunched = !empty($p['lastLaunchedAt'])
+            ? gmdate('Y-m-d H:i:s', strtotime((string)$p['lastLaunchedAt']) ?: time())
+            : null;
+
+        $stmt = db()->prepare(
+            'INSERT INTO profiles
+             (id, user_id, name, notes, tags_json, folder, platform, platform_version, browser_brand,
+              cpu_cores, seed, timezone, language, country, start_url, proxy_id, proxy_override,
+              last_launched_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               name = VALUES(name),
+               notes = VALUES(notes),
+               tags_json = VALUES(tags_json),
+               folder = VALUES(folder),
+               platform = VALUES(platform),
+               platform_version = VALUES(platform_version),
+               browser_brand = VALUES(browser_brand),
+               cpu_cores = VALUES(cpu_cores),
+               seed = VALUES(seed),
+               timezone = VALUES(timezone),
+               language = VALUES(language),
+               country = VALUES(country),
+               start_url = VALUES(start_url),
+               proxy_id = VALUES(proxy_id),
+               proxy_override = VALUES(proxy_override),
+               last_launched_at = VALUES(last_launched_at)'
+        );
+        $stmt->execute([
+            $id,
+            (int)$user['id'],
+            (string)($p['name'] ?? 'Profile'),
+            (string)($p['notes'] ?? ''),
+            $tagsJson,
+            (string)($p['folder'] ?? 'Default'),
+            (string)($p['platform'] ?? 'windows'),
+            (string)($p['platformVersion'] ?? '15.0.0'),
+            (string)($p['browserBrand'] ?? 'Chrome'),
+            max(2, (int)($p['cpuCores'] ?? 8)),
+            (int)($p['seed'] ?? random_int(10000, 999999999)),
+            (string)($p['timezone'] ?? 'America/New_York'),
+            (string)($p['language'] ?? 'en-US'),
+            (string)($p['country'] ?? 'US'),
+            (string)($p['startUrl'] ?? 'https://browserleaks.com/ip'),
+            !empty($p['proxyId']) ? (string)$p['proxyId'] : null,
+            (string)($p['proxyOverride'] ?? ''),
+            $lastLaunched,
+            $createdAt,
+        ]);
+
+        json_response(['ok' => true, 'id' => $id]);
+    }
+
+    // Profiles: Delete
+    if ($method === 'DELETE' && preg_match('#^profiles/([^/]+)$#', $route, $m)) {
+        $user = require_auth();
+        db()->prepare('DELETE FROM profiles WHERE user_id = ? AND id = ?')
+            ->execute([(int)$user['id'], $m[1]]);
+        json_response(['ok' => true]);
+    }
+
+    // Profile Cookies: Upload (encrypted blob)
+    if ($method === 'POST' && preg_match('#^profiles/([^/]+)/cookies$#', $route, $m)) {
+        $user = require_auth();
+        $body = json_input();
+        $payload = (string)($body['encryptedPayload'] ?? '');
+        $count = max(0, (int)($body['cookieCount'] ?? 0));
+
+        if ($payload === '') {
+            json_response(['error' => 'encryptedPayload is required.'], 400);
+        }
+
+        // Ensure profile exists for this user
+        $check = db()->prepare('SELECT id FROM profiles WHERE user_id = ? AND id = ? LIMIT 1');
+        $check->execute([(int)$user['id'], $m[1]]);
+        if (!$check->fetch()) {
+            json_response(['error' => 'Profile not found on server. Save profile first.'], 404);
+        }
+
+        $stmt = db()->prepare(
+            'INSERT INTO profile_cookies (user_id, profile_id, encrypted_payload, cookie_count)
+             VALUES (?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               encrypted_payload = VALUES(encrypted_payload),
+               cookie_count = VALUES(cookie_count)'
+        );
+        $stmt->execute([(int)$user['id'], $m[1], $payload, $count]);
+        json_response(['ok' => true, 'cookieCount' => $count]);
+    }
+
+    // Profile Cookies: Download (encrypted blob)
+    if ($method === 'GET' && preg_match('#^profiles/([^/]+)/cookies$#', $route, $m)) {
+        $user = require_auth();
+        $stmt = db()->prepare(
+            'SELECT encrypted_payload, cookie_count, updated_at
+             FROM profile_cookies
+             WHERE user_id = ? AND profile_id = ?
+             LIMIT 1'
+        );
+        $stmt->execute([(int)$user['id'], $m[1]]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            json_response(['encryptedPayload' => null, 'cookieCount' => 0]);
+        }
+        json_response([
+            'encryptedPayload' => $row['encrypted_payload'],
+            'cookieCount' => (int)$row['cookie_count'],
+            'updatedAt' => $row['updated_at'],
+        ]);
+    }
+
+    // Proxies: List / Save / Delete
+    if ($method === 'GET' && $route === 'proxies') {
+        $user = require_auth();
+        $stmt = db()->prepare('SELECT * FROM proxies WHERE user_id = ? ORDER BY updated_at DESC');
+        $stmt->execute([(int)$user['id']]);
+        $proxies = array_map(static fn(array $r): array => [
+            'id' => $r['id'],
+            'name' => $r['name'],
+            'protocol' => $r['protocol'],
+            'host' => $r['host'],
+            'port' => (int)$r['port'],
+            'username' => $r['username'],
+            'password' => $r['password'],
+            'country' => $r['country'],
+            'changeIpUrl' => $r['change_ip_url'],
+        ], $stmt->fetchAll());
+        json_response(['proxies' => $proxies]);
+    }
+
+    if ($method === 'POST' && $route === 'proxies/save') {
+        $user = require_auth();
+        $px = json_input();
+        $id = trim((string)($px['id'] ?? ''));
+        if ($id === '' || empty($px['host'])) {
+            json_response(['error' => 'Proxy id and host are required.'], 400);
+        }
+        $stmt = db()->prepare(
+            'INSERT INTO proxies (id, user_id, name, protocol, host, port, username, password, country, change_ip_url)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               name = VALUES(name), protocol = VALUES(protocol), host = VALUES(host),
+               port = VALUES(port), username = VALUES(username), password = VALUES(password),
+               country = VALUES(country), change_ip_url = VALUES(change_ip_url)'
+        );
+        $stmt->execute([
+            $id, (int)$user['id'],
+            (string)($px['name'] ?? ''), (string)($px['protocol'] ?? 'http'),
+            (string)$px['host'], max(1, (int)($px['port'] ?? 8080)),
+            (string)($px['username'] ?? ''), (string)($px['password'] ?? ''),
+            (string)($px['country'] ?? ''), (string)($px['changeIpUrl'] ?? ''),
+        ]);
+        json_response(['ok' => true, 'id' => $id]);
+    }
+
+    if ($method === 'DELETE' && preg_match('#^proxies/([^/]+)$#', $route, $m)) {
+        $user = require_auth();
+        db()->prepare('DELETE FROM proxies WHERE user_id = ? AND id = ?')
+            ->execute([(int)$user['id'], $m[1]]);
+        json_response(['ok' => true]);
+    }
+
+    json_response(['error' => "Endpoint not found: {$method} /api/{$route}"], 404);
+} catch (Throwable $e) {
+    json_response(['error' => 'Server error: ' . $e->getMessage()], 500);
+}

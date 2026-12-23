@@ -14,6 +14,7 @@ internal static class Program
         var cookieService = new CookieService(storageService);
         var policyService = new PolicyService();
         var updateService = new UpdateService(storageService, brandService);
+        var cloudSync = new CloudSyncService(storageService, brandService, cookieService);
         var cdpInjector = new CdpInjectorService(storageService, brandService, cookieService);
         var launcher = new BrowserLauncher(storageService, cdpInjector);
 
@@ -22,6 +23,6 @@ internal static class Program
             cdpInjector.StopAll();
             launcher.StopAll();
         };
-        Application.Run(new MainForm(brandService, storageService, launcher, policyService, updateService, cookieService, cdpInjector));
+        Application.Run(new MainForm(brandService, storageService, launcher, policyService, updateService, cookieService, cdpInjector, cloudSync));
     }
 }

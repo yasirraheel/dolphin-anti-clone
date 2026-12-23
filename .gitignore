@@ -20,6 +20,9 @@ engine/
 temp/
 *.log
 
+# Server secrets (NEVER commit real credentials)
+server/config.php
+
 # IDE / OS
 .vs/
 .vscode/

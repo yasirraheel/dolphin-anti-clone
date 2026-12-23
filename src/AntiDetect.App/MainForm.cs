@@ -17,6 +17,7 @@ public sealed class MainForm : Form
     private readonly UpdateService _updateService;
     private readonly CookieService _cookieService;
     private readonly CdpInjectorService _cdpInjector;
+    private readonly CloudSyncService _cloudSync;
     private readonly WebView2 _webView;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -28,7 +29,7 @@ public sealed class MainForm : Form
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-    public MainForm(BrandService brandService, StorageService storage, BrowserLauncher launcher, PolicyService policyService, UpdateService updateService, CookieService cookieService, CdpInjectorService cdpInjector)
+    public MainForm(BrandService brandService, StorageService storage, BrowserLauncher launcher, PolicyService policyService, UpdateService updateService, CookieService cookieService, CdpInjectorService cdpInjector, CloudSyncService cloudSync)
     {
         _brandService = brandService;
         _storage = storage;
@@ -37,6 +38,7 @@ public sealed class MainForm : Form
         _updateService = updateService;
         _cookieService = cookieService;
         _cdpInjector = cdpInjector;
+        _cloudSync = cloudSync;
 
         _updateService.ProgressChanged += (layer, percent, status) =>
         {
@@ -180,6 +182,10 @@ public sealed class MainForm : Form
                     profiles.Insert(0, incoming);
                 }
                 _storage.SaveProfiles(profiles);
+                if (_cloudSync.IsAuthenticated)
+                {
+                    _ = Task.Run(async () => { try { await _cloudSync.PushProfileAsync(incoming); } catch { } });
+                }
                 return new { profile = incoming, profiles };
             }
 
@@ -190,6 +196,10 @@ public sealed class MainForm : Form
                 var profiles = _storage.LoadProfiles().Where(p => p.Id != id).ToList();
                 _storage.SaveProfiles(profiles);
                 _storage.DeleteProfileFolder(id);
+                if (_cloudSync.IsAuthenticated)
+                {
+                    _ = Task.Run(async () => { try { await _cloudSync.DeleteProfileRemoteAsync(id); } catch { } });
+                }
                 return new { profiles };
             }
 
@@ -263,8 +273,22 @@ public sealed class MainForm : Form
             case "stopProfile":
             {
                 var id = payload.GetProperty("id").GetString() ?? "";
+                int syncedCookies = 0;
+                if (_cloudSync.IsAuthenticated && _launcher.IsRunning(id))
+                {
+                    var profile = _storage.LoadProfiles().FirstOrDefault(p => p.Id == id);
+                    if (profile != null && profile.DebugPort > 0)
+                    {
+                        try
+                        {
+                            var cookiesJson = await _cdpInjector.ExportCookiesAsync(profile.DebugPort);
+                            syncedCookies = await _cloudSync.UploadCookiesEncryptedAsync(id, cookiesJson);
+                        }
+                        catch { }
+                    }
+                }
                 _launcher.Stop(id);
-                return new { running = false };
+                return new { running = false, syncedCookies };
             }
 
             case "saveProxy":
@@ -435,6 +459,76 @@ public sealed class MainForm : Form
                 return new { content = (string?)null };
             }
 
+            case "cloudRegister":
+            {
+                var email = payload.GetProperty("email").GetString() ?? "";
+                var password = payload.GetProperty("password").GetString() ?? "";
+                var displayName = payload.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "";
+                var apiUrl = payload.TryGetProperty("apiUrl", out var au) ? au.GetString() : null;
+                var auth = await _cloudSync.RegisterAsync(email, password, displayName, apiUrl);
+                return new { auth };
+            }
+
+            case "cloudLogin":
+            {
+                var email = payload.GetProperty("email").GetString() ?? "";
+                var password = payload.GetProperty("password").GetString() ?? "";
+                var apiUrl = payload.TryGetProperty("apiUrl", out var au) ? au.GetString() : null;
+                return await _cloudSync.LoginAsync(email, password, apiUrl);
+            }
+
+            case "cloudVerify2fa":
+            {
+                var challenge = payload.GetProperty("challengeToken").GetString() ?? "";
+                var code = payload.GetProperty("code").GetString() ?? "";
+                var email = payload.GetProperty("email").GetString() ?? "";
+                var password = payload.GetProperty("password").GetString() ?? "";
+                var apiUrl = payload.TryGetProperty("apiUrl", out var au) ? au.GetString() : null;
+                return await _cloudSync.Verify2faLoginAsync(challenge, code, email, password, apiUrl);
+            }
+
+            case "cloudSetup2fa":
+                return await _cloudSync.Setup2faAsync();
+
+            case "cloudEnable2fa":
+            {
+                var code = payload.GetProperty("code").GetString() ?? "";
+                return new { auth = await _cloudSync.Enable2faAsync(code) };
+            }
+
+            case "cloudDisable2fa":
+            {
+                var code = payload.GetProperty("code").GetString() ?? "";
+                return new { auth = await _cloudSync.Disable2faAsync(code) };
+            }
+
+            case "cloudLogout":
+            {
+                await _cloudSync.LogoutAsync();
+                return new { auth = _cloudSync.GetPublicStatus() };
+            }
+
+            case "cloudSyncPull":
+            {
+                var (profiles, proxies, cookiesSynced) = await _cloudSync.PullAllAsync();
+                return new
+                {
+                    profiles,
+                    proxies,
+                    cookiesSynced,
+                    message = $"Synced {profiles.Count} profiles, {proxies.Count} proxies, and {cookiesSynced} cookies!"
+                };
+            }
+
+            case "cloudPushAll":
+            {
+                var profiles = _storage.LoadProfiles();
+                var proxies = _storage.LoadProxies();
+                foreach (var px in proxies) await _cloudSync.PushProxyAsync(px);
+                foreach (var p in profiles) await _cloudSync.PushProfileAsync(p);
+                return new { ok = true, message = $"Uploaded {profiles.Count} profiles and {proxies.Count} proxies to cloud!" };
+            }
+
             case "applyAppUpdate":
             {
                 var s = _storage.LoadSettings();
@@ -467,7 +561,8 @@ public sealed class MainForm : Form
             brandFilePath = _brandService.BrandFilePath,
             policyStatus = _policyService.GetStatus(),
             engineVersion = _updateService.GetLocalEngineVersion(),
-            rulesVersion = _updateService.GetLocalRulesVersion()
+            rulesVersion = _updateService.GetLocalRulesVersion(),
+            cloudAuth = _cloudSync.GetPublicStatus()
         };
     }
 
