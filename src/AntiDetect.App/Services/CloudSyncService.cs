@@ -92,6 +92,8 @@ public sealed class CloudSyncService
             current.BlockExtensions = be.GetBoolean();
         if (root.TryGetProperty("blockedUrls", out var bu) && bu.ValueKind == JsonValueKind.Array)
             current.BlockedUrls = bu.Deserialize<List<string>>() ?? new List<string>();
+        if (root.TryGetProperty("allowedUrls", out var au) && au.ValueKind == JsonValueKind.Array)
+            current.AllowedUrls = au.Deserialize<List<string>>() ?? new List<string>();
         if (root.TryGetProperty("defaultStartUrl", out var dsu) && dsu.ValueKind == JsonValueKind.String)
         {
             var val = dsu.GetString() ?? "";
@@ -109,6 +111,7 @@ public sealed class CloudSyncService
             lockDevTools = settings.LockDevTools,
             blockExtensions = settings.BlockExtensions,
             blockedUrls = settings.BlockedUrls ?? new List<string>(),
+            allowedUrls = settings.AllowedUrls ?? new List<string>(),
             defaultStartUrl = settings.DefaultStartUrl ?? ""
         }, Session!.Token);
         _storage.SaveSettings(settings);

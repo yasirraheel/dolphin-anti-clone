@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS global_policies (
     lock_devtools TINYINT(1) NOT NULL DEFAULT 1,
     block_extensions TINYINT(1) NOT NULL DEFAULT 1,
     blocked_urls_json TEXT NOT NULL,
+    allowed_urls_json TEXT NOT NULL,
     default_start_url VARCHAR(500) NOT NULL DEFAULT '',
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

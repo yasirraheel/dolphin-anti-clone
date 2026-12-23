@@ -336,6 +336,7 @@
     $("sAutoCheckUpdates").checked = s.autoCheckUpdates !== false;
     $("sLockDevTools").checked = !!s.lockDevTools;
     $("sBlockExtensions").checked = !!s.blockExtensions;
+    $("sAllowedUrls").value = Array.isArray(s.allowedUrls) ? s.allowedUrls.join("\n") : "";
     $("sBlockedUrls").value = Array.isArray(s.blockedUrls) ? s.blockedUrls.join("\n") : "";
     $("storageRootText").textContent = state.storageRoot || "";
     renderPolicyStatus();
@@ -999,6 +1000,10 @@
   $("btnFixEngine").addEventListener("click", () => switchView("settings"));
 
   $("btnApplyPolicies").addEventListener("click", async () => {
+    const allowedUrls = $("sAllowedUrls").value
+      .split(/\r?\n/)
+      .map((u) => u.trim())
+      .filter(Boolean);
     const blockedUrls = $("sBlockedUrls").value
       .split(/\r?\n/)
       .map((u) => u.trim())
@@ -1007,6 +1012,7 @@
       const res = await callHost("applyPolicies", {
         lockDevTools: $("sLockDevTools").checked,
         blockExtensions: $("sBlockExtensions").checked,
+        allowedUrls,
         blockedUrls,
         defaultStartUrl: $("sDefaultStartUrl").value.trim()
       });

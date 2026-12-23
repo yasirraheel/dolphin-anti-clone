@@ -103,12 +103,12 @@ public sealed class CdpInjectorService
                         var url = target.TryGetProperty("url", out var uEl) ? uEl.GetString() : "";
                         if (string.IsNullOrWhiteSpace(wsUrl) || string.IsNullOrWhiteSpace(id)) continue;
 
-                        // Cross-platform global URL block enforcement (works even on non-Admin Windows!)
+                        // Cross-platform global URL allowlist + blocklist enforcement (works even on non-Admin Windows!)
                         var appSettings = _storage.LoadSettings();
-                        if (!string.IsNullOrWhiteSpace(url) && IsUrlBlocked(url, appSettings.BlockedUrls))
+                        if (!string.IsNullOrWhiteSpace(url) && ShouldBlockUrl(url, appSettings))
                         {
                             await BlockTargetUrlAsync(wsUrl, ct);
-                            Log($"Blocked URL enforced: {url}");
+                            Log($"URL blocked by policy: {url}");
                             continue;
                         }
 
@@ -251,6 +251,71 @@ public sealed class CdpInjectorService
                 return msg;
         }
         return "{}";
+    }
+
+    private static bool ShouldBlockUrl(string url, AppSettings settings)
+    {
+        // Always allow safe internal pages & our own blocked screen
+        if (url.StartsWith("about:", StringComparison.OrdinalIgnoreCase) ||
+            url.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ||
+            url.StartsWith("chrome://newtab", StringComparison.OrdinalIgnoreCase) ||
+            url.StartsWith("chrome://new-tab-page", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // 1. Explicit blocklist (e.g. chrome://extensions)
+        if (IsUrlBlocked(url, settings.BlockedUrls))
+            return true;
+
+        // 2. Whitelist / Allowlist mode: if admin configured ANY allowed domains/URLs, block everything else!
+        var allowed = (settings.AllowedUrls ?? new List<string>())
+            .Select(x => (x ?? "").Trim())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .ToList();
+
+        if (allowed.Count == 0)
+            return false;
+
+        return !IsUrlAllowed(url, allowed);
+    }
+
+    private static bool IsUrlAllowed(string url, List<string> allowedPatterns)
+    {
+        Uri.TryCreate(url, UriKind.Absolute, out var targetUri);
+        var targetHost = targetUri?.Host.ToLowerInvariant() ?? "";
+
+        foreach (var raw in allowedPatterns)
+        {
+            var entry = raw.Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(entry)) continue;
+
+            // Strip scheme if user pasted https://example.com/path
+            var noScheme = entry;
+            if (noScheme.StartsWith("https://")) noScheme = noScheme[8..];
+            else if (noScheme.StartsWith("http://")) noScheme = noScheme[7..];
+            noScheme = noScheme.TrimStart('*').TrimStart('.');
+
+            var slashIdx = noScheme.IndexOf('/');
+            var entryHost = (slashIdx >= 0 ? noScheme[..slashIdx] : noScheme).TrimEnd('/');
+            var entryPath = slashIdx >= 0 ? noScheme[slashIdx..].TrimEnd('*') : "";
+
+            // Match domain + ALL subdomains (e.g. google.com allows labs.google.com, flow.google.com, www.google.com)
+            if (!string.IsNullOrEmpty(targetHost) && !string.IsNullOrEmpty(entryHost))
+            {
+                bool hostMatches = targetHost == entryHost || targetHost.EndsWith("." + entryHost, StringComparison.Ordinal);
+                if (hostMatches)
+                {
+                    if (string.IsNullOrEmpty(entryPath) || entryPath == "/")
+                        return true;
+                    if (url.Contains(entryPath, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            else if (url.Contains(noScheme.TrimEnd('*'), StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool IsUrlBlocked(string url, List<string>? patterns)

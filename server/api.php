@@ -186,21 +186,24 @@ try {
     // Global Policies (GET = any authenticated user; POST = admin only)
     if ($method === 'GET' && $route === 'policies') {
         require_auth();
-        $row = db()->query('SELECT lock_devtools, block_extensions, blocked_urls_json, default_start_url, updated_at FROM global_policies WHERE id = 1 LIMIT 1')->fetch();
+        $row = db()->query('SELECT lock_devtools, block_extensions, blocked_urls_json, allowed_urls_json, default_start_url, updated_at FROM global_policies WHERE id = 1 LIMIT 1')->fetch();
         if (!$row) {
             json_response([
                 'lockDevTools' => true,
                 'blockExtensions' => true,
                 'blockedUrls' => ['chrome://extensions', 'chrome://extensions/*'],
+                'allowedUrls' => [],
                 'defaultStartUrl' => '',
                 'updatedAt' => gmdate('c'),
             ]);
         }
         $urls = json_decode((string)$row['blocked_urls_json'], true);
+        $allowed = json_decode((string)($row['allowed_urls_json'] ?? '[]'), true);
         json_response([
             'lockDevTools' => (bool)$row['lock_devtools'],
             'blockExtensions' => (bool)$row['block_extensions'],
             'blockedUrls' => is_array($urls) ? array_values($urls) : [],
+            'allowedUrls' => is_array($allowed) ? array_values($allowed) : [],
             'defaultStartUrl' => (string)($row['default_start_url'] ?? ''),
             'updatedAt' => gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$row['updated_at']) ?: time()),
         ]);
@@ -216,22 +219,29 @@ try {
             static fn($u): string => trim((string)$u),
             (array)($body['blockedUrls'] ?? [])
         )));
+        $allowed = array_values(array_filter(array_map(
+            static fn($u): string => trim((string)$u),
+            (array)($body['allowedUrls'] ?? [])
+        )));
         $urlsJson = json_encode($urls, JSON_UNESCAPED_UNICODE);
+        $allowedJson = json_encode($allowed, JSON_UNESCAPED_UNICODE);
         $stmt = db()->prepare(
-            'INSERT INTO global_policies (id, lock_devtools, block_extensions, blocked_urls_json, default_start_url)
-             VALUES (1, ?, ?, ?, ?)
+            'INSERT INTO global_policies (id, lock_devtools, block_extensions, blocked_urls_json, allowed_urls_json, default_start_url)
+             VALUES (1, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                lock_devtools = VALUES(lock_devtools),
                block_extensions = VALUES(block_extensions),
                blocked_urls_json = VALUES(blocked_urls_json),
+               allowed_urls_json = VALUES(allowed_urls_json),
                default_start_url = VALUES(default_start_url)'
         );
-        $stmt->execute([$lockDev, $blockExt, $urlsJson, $defaultStartUrl]);
+        $stmt->execute([$lockDev, $blockExt, $urlsJson, $allowedJson, $defaultStartUrl]);
         json_response([
             'ok' => true,
             'lockDevTools' => (bool)$lockDev,
             'blockExtensions' => (bool)$blockExt,
             'blockedUrls' => $urls,
+            'allowedUrls' => $allowed,
             'defaultStartUrl' => $defaultStartUrl,
         ]);
     }

@@ -468,6 +468,10 @@
               <input type="checkbox" id="sBlockExtensions" />
               <span>Block unauthorized extensions (<code>ExtensionInstallBlocklist: ["*"]</code>)</span>
             </label>
+            <label>Allowed Domains / URLs — Whitelist Mode (one per line)
+              <textarea id="sAllowedUrls" rows="3" placeholder="labs.google&#10;google.com&#10;accounts.google.com"></textarea>
+              <span class="muted" style="font-size:11px;">If non-empty, ONLY these domains (including all subdomains &amp; paths) are allowed. Everything else is automatically blocked!</span>
+            </label>
             <label>Blocked URLs (one per line, optional)
               <textarea id="sBlockedUrls" rows="3" placeholder="chrome://extensions&#10;chrome://flags"></textarea>
             </label>

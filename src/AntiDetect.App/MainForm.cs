@@ -412,6 +412,7 @@ public sealed class MainForm : Form
                 current.LockDevTools = incoming.LockDevTools;
                 current.BlockExtensions = incoming.BlockExtensions;
                 current.BlockedUrls = incoming.BlockedUrls ?? new List<string>();
+                current.AllowedUrls = incoming.AllowedUrls ?? new List<string>();
                 if (!string.IsNullOrWhiteSpace(incoming.DefaultStartUrl))
                     current.DefaultStartUrl = incoming.DefaultStartUrl.Trim();
                 _storage.SaveSettings(current);

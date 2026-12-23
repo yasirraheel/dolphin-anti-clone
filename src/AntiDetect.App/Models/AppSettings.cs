@@ -33,4 +33,7 @@ public sealed class AppSettings
 
     [JsonPropertyName("blockedUrls")]
     public List<string> BlockedUrls { get; set; } = new() { "chrome://extensions", "chrome://extensions/*" };
+
+    [JsonPropertyName("allowedUrls")]
+    public List<string> AllowedUrls { get; set; } = new();
 }
