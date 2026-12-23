@@ -1,4 +1,13 @@
 (() => {
+  // Prevent mouse-wheel scroll from changing any number input
+  document.addEventListener("wheel", (e) => {
+    const t = e.target;
+    if (t && t.tagName === "INPUT" && t.type === "number") {
+      e.preventDefault();
+      if (document.activeElement === t) t.blur();
+    }
+  }, { passive: false });
+
   const isWebView = !!(window.chrome && window.chrome.webview);
   const pending = new Map();
   let reqSeq = 1;
