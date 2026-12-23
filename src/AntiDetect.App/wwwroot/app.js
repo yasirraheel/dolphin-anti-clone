@@ -300,12 +300,12 @@
     $("bManifestUrl").value = b.manifestUrl || "";
     $("bSupportUrl").value = b.supportUrl || "";
     $("bWebsiteUrl").value = b.websiteUrl || "";
-    $("bAccentColor").value = b.accentColor || "#8b5cf6";
-    $("bAccentHover").value = b.accentHover || "#7c3aed";
-    $("bBgPrimary").value = b.bgPrimary || "#111318";
-    $("bBgSecondary").value = b.bgSecondary || "#171a21";
-    $("bBgSurface").value = b.bgSurface || "#1e222b";
-    $("bBorderColor").value = b.borderColor || "#2a2f3a";
+    $("bAccentColor").value = b.accentColor || "#2b7fff";
+    $("bAccentHover").value = b.accentHover || "#1a6ce8";
+    $("bBgPrimary").value = b.bgPrimary || "#151619";
+    $("bBgSecondary").value = b.bgSecondary || "#1b1c20";
+    $("bBgSurface").value = b.bgSurface || "#202227";
+    $("bBorderColor").value = b.borderColor || "#2c2f36";
     $("brandFilePathText").textContent = state.brandFilePath || "";
   }
 

@@ -20,22 +20,22 @@ public sealed class BrandConfig
     public string DataFolderName { get; set; } = "AntiDetect";
 
     [JsonPropertyName("accentColor")]
-    public string AccentColor { get; set; } = "#8b5cf6";
+    public string AccentColor { get; set; } = "#2b7fff";
 
     [JsonPropertyName("accentHover")]
-    public string AccentHover { get; set; } = "#7c3aed";
+    public string AccentHover { get; set; } = "#1a6ce8";
 
     [JsonPropertyName("bgPrimary")]
-    public string BgPrimary { get; set; } = "#111318";
+    public string BgPrimary { get; set; } = "#151619";
 
     [JsonPropertyName("bgSecondary")]
-    public string BgSecondary { get; set; } = "#171a21";
+    public string BgSecondary { get; set; } = "#1b1c20";
 
     [JsonPropertyName("bgSurface")]
-    public string BgSurface { get; set; } = "#1e222b";
+    public string BgSurface { get; set; } = "#202227";
 
     [JsonPropertyName("borderColor")]
-    public string BorderColor { get; set; } = "#2a2f3a";
+    public string BorderColor { get; set; } = "#2c2f36";
 
     [JsonPropertyName("supportUrl")]
     public string SupportUrl { get; set; } = "";
