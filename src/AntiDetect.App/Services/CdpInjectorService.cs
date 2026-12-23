@@ -118,11 +118,11 @@ public sealed class CdpInjectorService
             await ws.ConnectAsync(new Uri(wsUrl), timeout.Token);
 
             // 1. Ensure future navigations/reloads in this tab get the script before page JS runs
-            await SendCdpAsync(ws, 1, "Page.enable", new { }, timeout.Token);
-            await SendCdpAsync(ws, 2, "Page.addScriptToEvaluateOnNewDocument", new { source = script }, timeout.Token);
+            await SendCdpAndWaitAsync(ws, 1, "Page.enable", new { }, timeout.Token);
+            await SendCdpAndWaitAsync(ws, 2, "Page.addScriptToEvaluateOnNewDocument", new { source = script }, timeout.Token);
 
             // 2. Apply immediately to the currently loaded DOM
-            await SendCdpAsync(ws, 3, "Runtime.evaluate", new { expression = script, awaitPromise = false }, timeout.Token);
+            await SendCdpAndWaitAsync(ws, 3, "Runtime.evaluate", new { expression = script, awaitPromise = false }, timeout.Token);
 
             await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
             return true;
@@ -133,10 +133,27 @@ public sealed class CdpInjectorService
         }
     }
 
-    private static async Task SendCdpAsync(ClientWebSocket ws, int id, string method, object @params, CancellationToken ct)
+    private static async Task SendCdpAndWaitAsync(ClientWebSocket ws, int id, string method, object @params, CancellationToken ct)
     {
         var payload = JsonSerializer.Serialize(new { id, method, @params });
         var bytes = Encoding.UTF8.GetBytes(payload);
         await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, ct);
+
+        var buffer = new byte[16384];
+        while (!ct.IsCancellationRequested)
+        {
+            using var ms = new MemoryStream();
+            WebSocketReceiveResult result;
+            do
+            {
+                result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
+                if (result.MessageType == WebSocketMessageType.Close) return;
+                ms.Write(buffer, 0, result.Count);
+            } while (!result.EndOfMessage);
+
+            var msg = Encoding.UTF8.GetString(ms.ToArray());
+            if (msg.Contains($"\"id\":{id}", StringComparison.Ordinal))
+                return;
+        }
     }
 }
