@@ -183,8 +183,10 @@ public sealed class CdpInjectorService
                 Log("JS EXCEPTION: " + (evalReply.Length > 300 ? evalReply[..300] : evalReply));
             }
 
-            // Drain CSP-proof API bridge queue from page and fulfill via C# HttpClient
-            await DrainApiBridgeQueueAsync(ws, timeout.Token);
+            // Drain CSP-proof API bridge queue with its own 15s timeout (not the 4s CDP connect timeout!)
+            using var bridgeTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            bridgeTimeout.CancelAfter(TimeSpan.FromSeconds(15));
+            await DrainApiBridgeQueueAsync(ws, bridgeTimeout.Token);
 
             await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None);
             return true;

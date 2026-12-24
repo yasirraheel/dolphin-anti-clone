@@ -2,11 +2,11 @@
     "appSha256":  "",
     "engineVersion":  "148.0.7778.215",
     "appVersion":  "1.0.0",
-    "releaseNotes":  "Ignore temporary local-chatgpt URLs so only the real ChatGPT-generated chat title is saved (no duplicates)",
-    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-16.zip",
+    "releaseNotes":  "CRITICAL FIX: Remove infinite /api/credits recursive loop inside scheduleApply() + keep Flow direct fetch()",
+    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-17.zip",
     "engineSha256":  "",
-    "rulesVersion":  "16",
+    "rulesVersion":  "17",
     "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.0.zip",
     "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "86A610EE4ACA1E25BF9BC7CF43CA27D65F8AE9ACCD6EA498E90A1EB224F8182B"
+    "rulesSha256":  "F155F95DD6873E8F950E96E9876FB405B96427119B83CDEC420755AACA219169"
 }

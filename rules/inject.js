@@ -443,9 +443,9 @@
       const timer = setTimeout(() => {
         if (window.__adApiPending[id]) {
           delete window.__adApiPending[id];
-          reject(new Error("API bridge timeout"));
+          reject(new Error("Request timed out — click Refresh to retry."));
         }
-      }, 15000);
+      }, 25000);
       window.__adApiPending[id] = {
         resolve: (d) => { clearTimeout(timer); resolve(d); },
         reject: (e) => { clearTimeout(timer); reject(e); }
@@ -461,7 +461,9 @@
 
   async function apiFetch(path, opts) {
     if (!API || !TOKEN) throw new Error("Please sign in inside AntiDetect desktop app.");
-    if (window.__adCdpBridgeActive || CHAT_HOST) {
+    // Flow allows direct fetch() (much faster & never blocked by 4s CDP timeout);
+    // fall back to CDP bridge only on strict-CSP hosts like ChatGPT.
+    if (CHAT_HOST && window.__adCdpBridgeActive) {
       return cdpApiFetch(path, opts);
     }
     const headers = Object.assign({ "Content-Type": "application/json", Authorization: "Bearer " + TOKEN }, (opts && opts.headers) || {});
@@ -750,8 +752,8 @@
           unlimited: !!crRes.unlimited
         };
       }
-    } catch (_) {
-      cachedProjects = [];
+    } catch (err) {
+      showNoticeToast("Server unreachable: " + (err?.message || "timeout"), true);
     } finally {
       isLoadingProjects = false;
       renderFlowPanel(headerHeight);
@@ -1430,26 +1432,12 @@
     scheduled = true;
     setTimeout(() => {
       scheduled = false;
-      // Ensure creditState is fetched on non-home Flow pages too (so account dropdown shows real balance immediately)
-  if (FLOW_HOST && API && TOKEN) {
-    apiFetch("/api/credits").then((crRes) => {
-      if (crRes) {
-        creditState = {
-          credits: crRes.credits,
-          generationCost: crRes.generationCost ?? 10,
-          unlimited: !!crRes.unlimited
-        };
-        scheduleApply();
-      }
-    }).catch(() => {});
-  }
-
-  applyAll();
+      applyAll();
     }, 200);
   }
 
-  // Ensure creditState is fetched on non-home Flow pages too (so account dropdown shows real balance immediately)
-  if (FLOW_HOST && API && TOKEN) {
+  // Fetch credits ONCE on non-home Flow pages (never inside scheduleApply — prevents infinite API loop!)
+  if (FLOW_HOST && API && TOKEN && !isFlowHomePage()) {
     apiFetch("/api/credits").then((crRes) => {
       if (crRes) {
         creditState = {
@@ -1457,7 +1445,7 @@
           generationCost: crRes.generationCost ?? 10,
           unlimited: !!crRes.unlimited
         };
-        scheduleApply();
+        applyFlowAccountMenuManipulation();
       }
     }).catch(() => {});
   }
