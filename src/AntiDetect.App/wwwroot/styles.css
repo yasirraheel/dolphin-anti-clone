@@ -660,7 +660,7 @@ input[type="checkbox"] {
   color: var(--text-muted);
   word-break: break-all;
 }
-.btn-row { display: flex; gap: 6px; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .cookies-box {
   display: flex;
   flex-direction: column;

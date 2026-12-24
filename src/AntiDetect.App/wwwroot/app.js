@@ -748,13 +748,16 @@
     } catch (err) { toast(err.message, "error"); }
   });
 
-  $("btnCloudLogout").addEventListener("click", async () => {
+  async function doCloudLogout() {
     const res = await callHost("cloudLogout");
     state.cloudAuth = res.auth;
     renderCloudAuth();
     applyGates();
     toast("Signed out", "info");
-  });
+  }
+
+  $("btnCloudLogout").addEventListener("click", doCloudLogout);
+  $("btnSidebarLogout")?.addEventListener("click", doCloudLogout);
 
   $("btnCloudSyncPull").addEventListener("click", async () => {
     try {
