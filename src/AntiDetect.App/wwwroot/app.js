@@ -978,18 +978,40 @@
     const action = btn.dataset.action;
     try {
       if (action === "start") {
-        const res = await callHost("launchProfile", { id });
-        state.runningIds.add(id);
-        renderProfiles();
-        toast(`Profile launched (CDP: ${res.debugPort || "off"})`, "success");
-      } else if (action === "stop") {
+        if (btn.disabled) return;
+        const origHtml = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = "Syncing...";
-        const res = await callHost("stopProfile", { id });
-        state.runningIds.delete(id);
-        renderProfiles();
-        if (!res.syncedCookies) {
-          toast("Profile stopped", "info");
+        btn.classList.add("is-loading");
+        btn.innerHTML = '<span class="btn-spinner"></span><span>Starting...</span>';
+        try {
+          const res = await callHost("launchProfile", { id });
+          state.runningIds.add(id);
+          renderProfiles();
+          toast(`Profile launched (CDP: ${res.debugPort || "off"})`, "success");
+        } catch (startErr) {
+          btn.disabled = false;
+          btn.classList.remove("is-loading");
+          btn.innerHTML = origHtml;
+          throw startErr;
+        }
+      } else if (action === "stop") {
+        if (btn.disabled) return;
+        const origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.classList.add("is-loading");
+        btn.innerHTML = '<span class="btn-spinner"></span><span>Stopping...</span>';
+        try {
+          const res = await callHost("stopProfile", { id });
+          state.runningIds.delete(id);
+          renderProfiles();
+          if (!res.syncedCookies) {
+            toast("Profile stopped", "info");
+          }
+        } catch (stopErr) {
+          btn.disabled = false;
+          btn.classList.remove("is-loading");
+          btn.innerHTML = origHtml;
+          throw stopErr;
         }
       } else if (action === "edit") {
         const p = state.profiles.find((x) => x.id === id);

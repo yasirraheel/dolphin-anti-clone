@@ -1780,3 +1780,25 @@ input[type="checkbox"] {
   height: 30px !important;
   border-radius: 6px !important;
 }
+
+
+/* ---- v1.0.15 Launch button progress spinner ---- */
+.btn-launch.is-loading {
+  opacity: 0.85 !important;
+  cursor: wait !important;
+  min-width: 96px !important;
+  pointer-events: none !important;
+}
+.btn-spinner {
+  width: 11px;
+  height: 11px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: pvSpin 0.7s linear infinite;
+}
+@keyframes pvSpin {
+  to { transform: rotate(360deg); }
+}
