@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AntiDetect</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=1.0.2" />
 </head>
 <body>
   <!-- MANDATORY FULL-SCREEN GATE 1: FIRST-RUN ENGINE SETUP -->
@@ -38,10 +38,12 @@
         </div>
       </div>
       <div class="gate-section-label">Sign In</div>
-      <label class="gate-label">Email <span class="req">*</span>
+      <label class="gate-label">
+        <span class="gate-label-text">Email <span class="req">*</span></span>
         <input type="text" id="gateEmail" placeholder="owner@profilevault.com" autocomplete="username" />
       </label>
-      <label class="gate-label">Password <span class="req">*</span>
+      <label class="gate-label">
+        <span class="gate-label-text">Password <span class="req">*</span></span>
         <input type="password" id="gatePassword" placeholder="Enter your password" autocomplete="current-password" />
       </label>
       <div id="gate2faBox" style="display:none;">
