@@ -2,7 +2,7 @@
   "appName": "ProfileVault",
   "shortName": "PV",
   "tagline": "Personal Client Vault",
-  "appVersion": "1.0.0",
+  "appVersion": "1.0.1",
   "dataFolderName": "ProfileVault",
   "accentColor": "#10b981",
   "accentHover": "#059669",

@@ -1312,3 +1312,95 @@
 
   init();
 })();
+
+
+// ---- Custom DigiVault-Style Dropdown Enhancer (runs automatically across ProfileVault) ----
+(function () {
+  function buildDropdown(sel) {
+    if (!sel || sel.dataset.pvEnhanced === "1" || sel.multiple || sel.size > 1) return;
+    sel.dataset.pvEnhanced = "1";
+
+    const wrap = document.createElement("div");
+    wrap.className = "pv-select-wrap";
+    if (sel.id === "statusFilter") wrap.style.width = "168px";
+
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+    sel.classList.add("pv-select-native");
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "pv-select-trigger";
+    const label = document.createElement("span");
+    label.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+    const arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    arrow.setAttribute("viewBox", "0 0 24 24");
+    arrow.setAttribute("fill", "none");
+    arrow.setAttribute("stroke", "currentColor");
+    arrow.setAttribute("stroke-width", "2.2");
+    arrow.setAttribute("stroke-linecap", "round");
+    arrow.setAttribute("stroke-linejoin", "round");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M6 9l6 6 6-6");
+    arrow.appendChild(path);
+    trigger.appendChild(label);
+    trigger.appendChild(arrow);
+
+    const menu = document.createElement("div");
+    menu.className = "pv-select-menu";
+
+    function sync() {
+      const opts = Array.from(sel.options);
+      const cur = sel.options[sel.selectedIndex];
+      label.textContent = cur ? cur.textContent : "Select...";
+      menu.replaceChildren();
+      opts.forEach((opt, i) => {
+        const item = document.createElement("div");
+        item.className = "pv-select-option" + (i === sel.selectedIndex ? " selected" : "");
+        item.textContent = opt.textContent;
+        item.addEventListener("click", (e) => {
+          e.stopPropagation();
+          sel.selectedIndex = i;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          wrap.classList.remove("open");
+          sync();
+        });
+        menu.appendChild(item);
+      });
+    }
+
+    trigger.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const wasOpen = wrap.classList.contains("open");
+      document.querySelectorAll(".pv-select-wrap.open").forEach((el) => el.classList.remove("open"));
+      if (!wasOpen) {
+        sync();
+        wrap.classList.add("open");
+      }
+    });
+
+    sel.addEventListener("change", sync);
+    const mo = new MutationObserver(sync);
+    mo.observe(sel, { childList: true, subtree: true, attributes: true });
+
+    wrap.appendChild(trigger);
+    wrap.appendChild(menu);
+    sync();
+  }
+
+  function enhanceAll() {
+    document.querySelectorAll("select").forEach(buildDropdown);
+  }
+
+  document.addEventListener("click", () => {
+    document.querySelectorAll(".pv-select-wrap.open").forEach((el) => el.classList.remove("open"));
+  });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", enhanceAll);
+  } else {
+    enhanceAll();
+  }
+  const pageMo = new MutationObserver(() => enhanceAll());
+  pageMo.observe(document.documentElement, { childList: true, subtree: true });
+})();
