@@ -1660,3 +1660,46 @@
   const mo = new MutationObserver(enhanceAll);
   mo.observe(document.documentElement, { childList: true, subtree: true });
 })();
+
+
+// ---- Allow All Websites (No Restriction) Toggle ----
+(function () {
+  function wireAllowAll() {
+    const cb = document.getElementById("pAllowAllSites");
+    const ta = document.getElementById("pAllowedUrls");
+    const wrap = document.getElementById("pAllowedUrlsWrap");
+    if (!cb || !ta || cb.dataset.pvWired === "1") return;
+    cb.dataset.pvWired = "1";
+
+    function sync() {
+      if (cb.checked) {
+        ta.value = "";
+        if (wrap) wrap.style.display = "none";
+      } else {
+        if (wrap) wrap.style.display = "flex";
+      }
+    }
+
+    cb.addEventListener("change", sync);
+    // When editing an existing profile, reflect whether it has any allowed URLs
+    const modal = document.getElementById("profileModal");
+    if (modal) {
+      const mo = new MutationObserver(() => {
+        if (modal.style.display !== "none") {
+          const hasUrls = String(ta.value || "").trim().length > 0;
+          cb.checked = !hasUrls;
+          sync();
+        }
+      });
+      mo.observe(modal, { attributes: true, attributeFilter: ["style"] });
+    }
+    sync();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", wireAllowAll);
+  } else {
+    wireAllowAll();
+  }
+  setTimeout(wireAllowAll, 300);
+})();

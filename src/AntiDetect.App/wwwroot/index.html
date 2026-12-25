@@ -542,8 +542,13 @@
           </label>
           <label class="span-2">Start URL<input type="text" id="pStartUrl" placeholder="https://labs.google/fx/tools/flow" /></label>
           <label class="span-2">Allowed Domains / URLs (one per line — leaves others blocked)
+          <label class="span-2 checkbox-row" style="margin-top:4px;cursor:pointer;">
+            <input type="checkbox" id="pAllowAllSites" checked />
+            <span style="color:#fff;font-weight:600;text-transform:none;letter-spacing:0;font-size:14px;">Allow All Websites (No Restriction)</span>
+          </label>
+          <label class="span-2" id="pAllowedUrlsWrap">Allowed Domains / URLs (optional — leaves others blocked)
             <textarea id="pAllowedUrls" rows="3" placeholder="labs.google&#10;google.com&#10;accounts.google.com"></textarea>
-            <span class="muted" style="font-size:11px;">Main domain allow karne se uske tamam subdomains aur sub-URLs automatically allowed ho jayenge. Baqi sab websites blocked!</span>
+            <span class="muted" style="font-size:11.5px;text-transform:none;letter-spacing:0;font-weight:400;">Leave "Allow All Websites" checked for unrestricted browsing. Uncheck it to restrict this profile to only the domains listed here.</span>
           </label>
           <label class="span-2">Tags (comma separated)<input type="text" id="pTags" placeholder="fb, agency, vip" /></label>
           <label class="span-2">Notes<textarea id="pNotes" rows="2" placeholder="Account notes..."></textarea></label>
@@ -601,6 +606,6 @@
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="app.js?v=1.0.9"></script>
+  <script src="app.js?v=1.0.10"></script>
 </body>
 </html>
