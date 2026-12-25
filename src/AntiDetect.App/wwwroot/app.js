@@ -1466,8 +1466,9 @@
     }
 
     // Only open when clicking directly on the input (never from clicking the label text or programmatic focus)
-    input.addEventListener("blur", () => {
-      setTimeout(() => wrap.classList.remove("open"), 150);
+    // Stop click from bubbling to document (which closes all open dropdowns)
+    input.addEventListener("click", (e) => {
+      e.stopPropagation();
     });
 
     input.addEventListener("input", () => {
@@ -1629,8 +1630,9 @@
     }
 
     // Only open when clicking directly on the input (never from clicking the label text or programmatic focus)
-    input.addEventListener("blur", () => {
-      setTimeout(() => wrap.classList.remove("open"), 150);
+    // Stop click from bubbling to document (which closes all open dropdowns)
+    input.addEventListener("click", (e) => {
+      e.stopPropagation();
     });
 
     input.addEventListener("input", () => {
