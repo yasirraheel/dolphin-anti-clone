@@ -1672,3 +1672,22 @@ select.pv-select-native {
     padding: 18px !important;
   }
 }
+
+
+/* ---- v1.0.12 Dropdown option case & color isolation inside <label> ---- */
+.pv-select-menu,
+.pv-select-option,
+.pv-select-trigger,
+.pv-select-trigger span {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+.pv-select-option {
+  color: #f1f5f9 !important;
+  font-weight: 500 !important;
+}
+.pv-select-option:hover,
+.pv-select-option.selected {
+  color: var(--accent) !important;
+  font-weight: 600 !important;
+}

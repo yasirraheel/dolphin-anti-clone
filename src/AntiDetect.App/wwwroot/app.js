@@ -1465,12 +1465,9 @@
       });
     }
 
-    input.addEventListener("focus", () => {
-      document.querySelectorAll(".pv-select-wrap.open").forEach((el) => {
-        if (el !== wrap) el.classList.remove("open");
-      });
-      render(input.value);
-      wrap.classList.add("open");
+    // Only open when clicking directly on the input (never from clicking the label text or programmatic focus)
+    input.addEventListener("blur", () => {
+      setTimeout(() => wrap.classList.remove("open"), 150);
     });
 
     input.addEventListener("input", () => {
@@ -1478,8 +1475,12 @@
       wrap.classList.add("open");
     });
 
-    input.addEventListener("click", (e) => {
+    input.addEventListener("mousedown", (e) => {
+      if (e.target !== input) return;
       e.stopPropagation();
+      document.querySelectorAll(".pv-select-wrap.open").forEach((el) => {
+        if (el !== wrap) el.classList.remove("open");
+      });
       render("");
       wrap.classList.add("open");
     });
@@ -1627,12 +1628,9 @@
       });
     }
 
-    input.addEventListener("focus", () => {
-      document.querySelectorAll(".pv-select-wrap.open").forEach((el) => {
-        if (el !== wrap) el.classList.remove("open");
-      });
-      render("");
-      wrap.classList.add("open");
+    // Only open when clicking directly on the input (never from clicking the label text or programmatic focus)
+    input.addEventListener("blur", () => {
+      setTimeout(() => wrap.classList.remove("open"), 150);
     });
 
     input.addEventListener("input", () => {
@@ -1640,8 +1638,12 @@
       wrap.classList.add("open");
     });
 
-    input.addEventListener("click", (e) => {
+    input.addEventListener("mousedown", (e) => {
+      if (e.target !== input) return;
       e.stopPropagation();
+      document.querySelectorAll(".pv-select-wrap.open").forEach((el) => {
+        if (el !== wrap) el.classList.remove("open");
+      });
       render("");
       wrap.classList.add("open");
     });
