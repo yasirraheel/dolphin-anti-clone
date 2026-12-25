@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AntiDetect</title>
-  <link rel="stylesheet" href="styles.css?v=1.0.5" />
+  <link rel="stylesheet" href="styles.css?v=1.0.6" />
 </head>
 <body>
   <!-- MANDATORY FULL-SCREEN GATE 1: FIRST-RUN ENGINE SETUP -->
@@ -90,10 +90,6 @@
           <span>Proxies</span>
           <span class="nav-count" id="navProxyCount">0</span>
         </button>
-        <button class="nav-item admin-only" data-view="users">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Users</span>
-        </button>
         <button class="nav-item admin-only" data-view="bookmarks">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
           <span>Bookmarks</span>
@@ -177,24 +173,24 @@
         </header>
         <div class="card-grid">
           <div class="panel-card">
-            <h3>Your Account</h3>
+            <h3>Vault Owner</h3>
             <div id="dashUserDetails" class="muted" style="line-height:1.7;">Loading...</div>
           </div>
           <div class="panel-card">
-            <h3>Credits</h3>
-            <div id="dashCreditsVal" style="font-size:28px;font-weight:700;color:#fff;margin:6px 0;">...</div>
-            <div id="dashCreditsSub" class="muted">Checking balance...</div>
+            <h3>Saved Accounts</h3>
+            <div id="dashProfilesCount" style="font-size:32px;font-weight:800;color:var(--accent);margin:6px 0;">0</div>
+            <div class="muted">Single-user encrypted personal vault</div>
           </div>
           <div class="panel-card">
             <h3>Server Connection</h3>
             <div id="dashConnStatus" class="muted" style="line-height:1.6;margin-bottom:12px;">Click Test Connection to check if your IP can reach the server.</div>
             <div class="btn-row">
-              <button class="btn btn-sm btn-primary" id="btnTestConnection" style="height:36px;padding:0 16px;font-weight:700;">Test Connection</button>
+              <button class="btn btn-sm btn-primary" id="btnTestConnection" style="height:38px;padding:0 18px;font-weight:700;">Test Connection</button>
             </div>
           </div>
         </div>
         <div class="panel-card" style="margin:0 24px 24px;">
-          <h3>Assigned Accounts</h3>
+          <h3>Your Accounts</h3>
           <div id="dashAccountsList" class="muted" style="margin-top:8px;">Loading accounts...</div>
         </div>
       </section>
@@ -290,40 +286,6 @@
             <h3>No proxies added</h3>
             <p>Save HTTP, HTTPS, or SOCKS5 proxies and assign them to any browser profile.</p>
             <button class="btn btn-primary" id="btnEmptyAddProxy">+ Add proxy</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- VIEW: ADMIN USERS MANAGEMENT -->
-      <section class="view" id="view-users">
-        <header class="topbar">
-          <h1>Users (Admin)</h1>
-        </header>
-        <div class="card-grid">
-          <div class="panel-card">
-            <h3>Create User Account</h3>
-            <p class="muted">Public sign-up is disabled. Only admins can create accounts.</p>
-            <label>Display Name<input type="text" id="uDisplayName" placeholder="Client name" /></label>
-            <label>Email<input type="text" id="uEmail" placeholder="client@example.com" /></label>
-            <label>Password<input type="password" id="uPassword" placeholder="Minimum 6 characters" /></label>
-            <label>Role
-              <select id="uRole" class="select-input full">
-                <option value="user">User (Launch assigned browsers only)</option>
-                <option value="admin">Admin (Full access + Global Policies)</option>
-              </select>
-            </label>
-            <div class="form-grid">
-              <label>Credits (-1 = Unlimited)<input type="number" id="uCredits" value="100" /></label>
-              <label>Cost / Generation<input type="number" id="uGenCost" value="10" min="0" /></label>
-            </div>
-            <label>Assign Browser Profiles
-              <div id="uAssignProfilesBox" class="info-box" style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto;"></div>
-            </label>
-            <button class="btn btn-primary" id="btnAdminCreateUser">Create User</button>
-          </div>
-          <div class="panel-card">
-            <h3>Registered Accounts</h3>
-            <div id="adminUsersList" class="muted">Loading...</div>
           </div>
         </div>
       </section>
@@ -509,17 +471,6 @@
             </div>
           </div>
           <div class="panel-card">
-            <h3>Flow Credits (Global Setting)</h3>
-            <p class="muted">Applies across all users (and Admin when Admin credits are set to a finite number instead of <code>-1</code>).</p>
-            <label>Credits per Flow Video Generation
-              <input type="number" id="sFlowVideoCost" min="0" value="10" />
-            </label>
-            <div class="btn-row">
-              <button class="btn btn-sm btn-primary" id="btnSaveFlowCost">Save Credit Cost</button>
-              <span class="muted" id="flowCostStatusText" style="align-self:center;"></span>
-            </div>
-          </div>
-          <div class="panel-card">
             <h3>Security &amp; Enterprise Policies (Phase 2)</h3>
             <p class="muted">Applies under <code>HKCU\Software\Policies\Chromium</code> (no Admin required, does not affect regular Google Chrome).</p>
             <label class="checkbox-row">
@@ -650,6 +601,6 @@
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="app.js"></script>
+  <script src="app.js?v=1.0.6"></script>
 </body>
 </html>

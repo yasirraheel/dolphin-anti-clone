@@ -1524,3 +1524,31 @@ textarea:focus,
   font-weight: 700 !important;
   border: 1px solid var(--accent-border) !important;
 }
+
+
+/* ---- v1.0.6 Grid overflow fix ---- */
+.form-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+}
+.form-grid label,
+.form-grid input,
+.panel-card input,
+.panel-card select,
+.panel-card textarea {
+  min-width: 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+.input-group input {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  width: auto !important;
+}
+.card-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)) !important;
+  gap: 18px !important;
+  padding: 20px 24px !important;
+}

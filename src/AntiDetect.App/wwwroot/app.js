@@ -645,7 +645,7 @@
     } catch (err) { toast(err.message, "error"); }
   });
 
-  $("btnAdminCreateUser").addEventListener("click", async () => {
+  $("btnAdminCreateUser")?.addEventListener("click", async () => {
     const assignedProfileIds = Array.from(document.querySelectorAll(".u-create-prof-check:checked"))
       .map((cb) => cb.value);
     try {
@@ -754,39 +754,28 @@
     const uEl = $("dashUserDetails");
     if (uEl) {
       uEl.innerHTML =
-        `<div><strong style="color:#fff;">Email:</strong> ${escapeHtml(auth.email || "Not signed in")}</div>` +
-        `<div><strong style="color:#fff;">Role:</strong> ${escapeHtml((auth.role || "user").toUpperCase())}</div>` +
+        `<div><strong style="color:#fff;">Owner:</strong> ${escapeHtml(auth.email || "Not signed in")}</div>` +
+        `<div><strong style="color:#fff;">Mode:</strong> Single-User Personal Vault</div>` +
         `<div><strong style="color:#fff;">2FA:</strong> ${auth.totpEnabled ? "Enabled" : "Not enabled"}</div>`;
     }
+    const cEl = $("dashProfilesCount");
+    if (cEl) cEl.textContent = String(state.profiles.length);
     const listEl = $("dashAccountsList");
     if (listEl) {
       if (!state.profiles.length) {
-        listEl.innerHTML = '<div class="muted">No accounts assigned to you yet.</div>';
+        listEl.innerHTML = '<div class="muted">No accounts saved yet. Click + Add Account in All Accounts!</div>';
       } else {
         listEl.innerHTML = state.profiles.map((p) => {
           const isRun = state.runningIds.has(p.id);
-          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border-subtle);">
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--border-subtle);">
             <div>
               <div style="font-weight:600;color:#fff;">${escapeHtml(p.name)}</div>
-              <div class="muted" style="font-size:12px;">${isRun ? "Running" : "Ready"}</div>
+              <div class="muted" style="font-size:12.5px;">${isRun ? "Running" : "Ready"}</div>
             </div>
             <button class="btn btn-sm ${isRun ? "btn-danger" : "btn-primary"}" data-dash-act="${isRun ? "stop" : "start"}" data-id="${escapeHtml(p.id)}">${isRun ? "Stop" : "Start"}</button>
           </div>`;
         }).join("");
       }
-    }
-    try {
-      const cr = await callHost("getMyCredits");
-      if (cr.unlimited || cr.credits === -1) {
-        $("dashCreditsVal").textContent = "Unlimited";
-        $("dashCreditsSub").textContent = "Admin unlimited balance";
-      } else {
-        $("dashCreditsVal").textContent = String(cr.credits);
-        $("dashCreditsSub").textContent = `${cr.generationCost || 10} credits per generation`;
-      }
-    } catch (_) {
-      $("dashCreditsVal").textContent = "Unavailable";
-      $("dashCreditsSub").textContent = "Could not load balance from server.";
     }
   }
 

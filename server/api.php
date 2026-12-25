@@ -270,8 +270,13 @@ try {
         json_response(['users' => $users]);
     }
 
-    // Admin: Create User (+ optional assignedProfileIds)
+    // Admin: Create User (disabled in single-user Personal Vault)
     if ($method === 'POST' && $route === 'admin/users') {
+        json_response(['error' => 'Single-user personal vault: additional users are disabled.'], 403);
+    }
+
+    // Legacy block disabled above
+    if (false) {
         require_admin();
         $body = json_input();
         $email = strtolower(trim((string)($body['email'] ?? '')));
