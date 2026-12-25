@@ -1393,3 +1393,270 @@
   const pageMo = new MutationObserver(() => enhanceAll());
   pageMo.observe(document.documentElement, { childList: true, subtree: true });
 })();
+
+
+// ---- Searchable Timezone Custom Dropdown (matches DigiVault dropdown style) ----
+(function () {
+  const FALLBACK_TZS = [
+    "UTC", "Asia/Karachi", "Asia/Dubai", "Asia/Riyadh", "Asia/Kolkata", "Asia/Dhaka",
+    "Asia/Singapore", "Asia/Tokyo", "Asia/Seoul", "Asia/Shanghai", "Asia/Hong_Kong",
+    "Asia/Bangkok", "Asia/Jakarta", "Asia/Manila", "Asia/Tehran", "Asia/Istanbul",
+    "Europe/London", "Europe/Paris", "Europe/Berlin", "Europe/Amsterdam", "Europe/Madrid",
+    "Europe/Rome", "Europe/Zurich", "Europe/Stockholm", "Europe/Warsaw", "Europe/Moscow",
+    "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles",
+    "America/Toronto", "America/Vancouver", "America/Mexico_City", "America/Sao_Paulo",
+    "America/Argentina/Buenos_Aires", "Africa/Cairo", "Africa/Lagos", "Africa/Johannesburg",
+    "Australia/Sydney", "Australia/Melbourne", "Pacific/Auckland"
+  ];
+
+  function getTimezones() {
+    try {
+      if (typeof Intl.supportedValuesOf === "function") {
+        const list = Intl.supportedValuesOf("timeZone");
+        if (Array.isArray(list) && list.length > 10) return list;
+      }
+    } catch (_) {}
+    return FALLBACK_TZS;
+  }
+
+  function enhanceTimezoneInput(input) {
+    if (!input || input.dataset.pvTzEnhanced === "1") return;
+    input.dataset.pvTzEnhanced = "1";
+    const tzs = getTimezones();
+
+    const wrap = document.createElement("div");
+    wrap.className = "pv-select-wrap";
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    input.setAttribute("autocomplete", "off");
+    input.placeholder = "Search timezone (e.g. Karachi, New_York, London)";
+
+    const menu = document.createElement("div");
+    menu.className = "pv-select-menu";
+    wrap.appendChild(menu);
+
+    function render(filterText) {
+      const q = String(filterText || "").trim().toLowerCase();
+      const matches = q
+        ? tzs.filter((tz) => tz.toLowerCase().includes(q)).slice(0, 60)
+        : tzs.slice(0, 80);
+      menu.replaceChildren();
+      if (!matches.length) {
+        const empty = document.createElement("div");
+        empty.className = "pv-select-option";
+        empty.style.opacity = "0.6";
+        empty.textContent = "No matching timezone";
+        menu.appendChild(empty);
+        return;
+      }
+      matches.forEach((tz) => {
+        const item = document.createElement("div");
+        item.className = "pv-select-option" + (tz === input.value ? " selected" : "");
+        item.textContent = tz;
+        item.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          input.value = tz;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          wrap.classList.remove("open");
+        });
+        menu.appendChild(item);
+      });
+    }
+
+    input.addEventListener("focus", () => {
+      document.querySelectorAll(".pv-select-wrap.open").forEach((el) => {
+        if (el !== wrap) el.classList.remove("open");
+      });
+      render(input.value);
+      wrap.classList.add("open");
+    });
+
+    input.addEventListener("input", () => {
+      render(input.value);
+      wrap.classList.add("open");
+    });
+
+    input.addEventListener("click", (e) => {
+      e.stopPropagation();
+      render("");
+      wrap.classList.add("open");
+    });
+  }
+
+  function enhanceAllTz() {
+    ["pTimezone", "sDefaultTimezone"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) enhanceTimezoneInput(el);
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", enhanceAllTz);
+  } else {
+    enhanceAllTz();
+  }
+  const tzMo = new MutationObserver(enhanceAllTz);
+  tzMo.observe(document.documentElement, { childList: true, subtree: true });
+})();
+
+
+// ---- Searchable Language & Country Custom Dropdowns (matches DigiVault style) ----
+(function () {
+  const LANGUAGES = [
+    { value: "en-US", label: "en-US  (English - United States)" },
+    { value: "en-GB", label: "en-GB  (English - United Kingdom)" },
+    { value: "en-CA", label: "en-CA  (English - Canada)" },
+    { value: "en-AU", label: "en-AU  (English - Australia)" },
+    { value: "ur-PK", label: "ur-PK  (Urdu - Pakistan)" },
+    { value: "hi-IN", label: "hi-IN  (Hindi - India)" },
+    { value: "ar-AE", label: "ar-AE  (Arabic - UAE)" },
+    { value: "ar-SA", label: "ar-SA  (Arabic - Saudi Arabia)" },
+    { value: "ar-EG", label: "ar-EG  (Arabic - Egypt)" },
+    { value: "fr-FR", label: "fr-FR  (French - France)" },
+    { value: "fr-CA", label: "fr-CA  (French - Canada)" },
+    { value: "de-DE", label: "de-DE  (German - Germany)" },
+    { value: "es-ES", label: "es-ES  (Spanish - Spain)" },
+    { value: "es-MX", label: "es-MX  (Spanish - Mexico)" },
+    { value: "pt-BR", label: "pt-BR  (Portuguese - Brazil)" },
+    { value: "pt-PT", label: "pt-PT  (Portuguese - Portugal)" },
+    { value: "it-IT", label: "it-IT  (Italian - Italy)" },
+    { value: "nl-NL", label: "nl-NL  (Dutch - Netherlands)" },
+    { value: "tr-TR", label: "tr-TR  (Turkish - Turkey)" },
+    { value: "ru-RU", label: "ru-RU  (Russian - Russia)" },
+    { value: "pl-PL", label: "pl-PL  (Polish - Poland)" },
+    { value: "sv-SE", label: "sv-SE  (Swedish - Sweden)" },
+    { value: "zh-CN", label: "zh-CN  (Chinese - Simplified)" },
+    { value: "zh-TW", label: "zh-TW  (Chinese - Traditional)" },
+    { value: "ja-JP", label: "ja-JP  (Japanese - Japan)" },
+    { value: "ko-KR", label: "ko-KR  (Korean - South Korea)" },
+    { value: "id-ID", label: "id-ID  (Indonesian - Indonesia)" },
+    { value: "ms-MY", label: "ms-MY  (Malay - Malaysia)" },
+    { value: "th-TH", label: "th-TH  (Thai - Thailand)" },
+    { value: "vi-VN", label: "vi-VN  (Vietnamese - Vietnam)" },
+    { value: "bn-BD", label: "bn-BD  (Bengali - Bangladesh)" }
+  ];
+
+  const COUNTRIES = [
+    { value: "US", label: "US  (United States)" },
+    { value: "GB", label: "GB  (United Kingdom)" },
+    { value: "PK", label: "PK  (Pakistan)" },
+    { value: "AE", label: "AE  (United Arab Emirates)" },
+    { value: "SA", label: "SA  (Saudi Arabia)" },
+    { value: "IN", label: "IN  (India)" },
+    { value: "CA", label: "CA  (Canada)" },
+    { value: "AU", label: "AU  (Australia)" },
+    { value: "DE", label: "DE  (Germany)" },
+    { value: "FR", label: "FR  (France)" },
+    { value: "NL", label: "NL  (Netherlands)" },
+    { value: "ES", label: "ES  (Spain)" },
+    { value: "IT", label: "IT  (Italy)" },
+    { value: "CH", label: "CH  (Switzerland)" },
+    { value: "SE", label: "SE  (Sweden)" },
+    { value: "NO", label: "NO  (Norway)" },
+    { value: "PL", label: "PL  (Poland)" },
+    { value: "TR", label: "TR  (Turkey)" },
+    { value: "EG", label: "EG  (Egypt)" },
+    { value: "QA", label: "QA  (Qatar)" },
+    { value: "KW", label: "KW  (Kuwait)" },
+    { value: "OM", label: "OM  (Oman)" },
+    { value: "SG", label: "SG  (Singapore)" },
+    { value: "MY", label: "MY  (Malaysia)" },
+    { value: "ID", label: "ID  (Indonesia)" },
+    { value: "PH", label: "PH  (Philippines)" },
+    { value: "TH", label: "TH  (Thailand)" },
+    { value: "VN", label: "VN  (Vietnam)" },
+    { value: "JP", label: "JP  (Japan)" },
+    { value: "KR", label: "KR  (South Korea)" },
+    { value: "CN", label: "CN  (China)" },
+    { value: "HK", label: "HK  (Hong Kong)" },
+    { value: "BR", label: "BR  (Brazil)" },
+    { value: "MX", label: "MX  (Mexico)" },
+    { value: "AR", label: "AR  (Argentina)" },
+    { value: "ZA", label: "ZA  (South Africa)" },
+    { value: "NG", label: "NG  (Nigeria)" },
+    { value: "BD", label: "BD  (Bangladesh)" },
+    { value: "NZ", label: "NZ  (New Zealand)" },
+    { value: "IE", label: "IE  (Ireland)" },
+    { value: "RU", label: "RU  (Russia)" }
+  ];
+
+  function attachSearchableDropdown(input, items, placeholder) {
+    if (!input || input.dataset.pvSearchEnhanced === "1") return;
+    input.dataset.pvSearchEnhanced = "1";
+
+    const wrap = document.createElement("div");
+    wrap.className = "pv-select-wrap";
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    input.setAttribute("autocomplete", "off");
+    input.placeholder = placeholder;
+
+    const menu = document.createElement("div");
+    menu.className = "pv-select-menu";
+    wrap.appendChild(menu);
+
+    function render(filterText) {
+      const q = String(filterText || "").trim().toLowerCase();
+      const matches = q
+        ? items.filter((it) => it.label.toLowerCase().includes(q) || it.value.toLowerCase().includes(q))
+        : items;
+      menu.replaceChildren();
+      if (!matches.length) {
+        const empty = document.createElement("div");
+        empty.className = "pv-select-option";
+        empty.style.opacity = "0.6";
+        empty.textContent = "No match found";
+        menu.appendChild(empty);
+        return;
+      }
+      matches.forEach((it) => {
+        const row = document.createElement("div");
+        row.className = "pv-select-option" + (it.value.toLowerCase() === String(input.value || "").toLowerCase() ? " selected" : "");
+        row.textContent = it.label;
+        row.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          input.value = it.value;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          wrap.classList.remove("open");
+        });
+        menu.appendChild(row);
+      });
+    }
+
+    input.addEventListener("focus", () => {
+      document.querySelectorAll(".pv-select-wrap.open").forEach((el) => {
+        if (el !== wrap) el.classList.remove("open");
+      });
+      render("");
+      wrap.classList.add("open");
+    });
+
+    input.addEventListener("input", () => {
+      render(input.value);
+      wrap.classList.add("open");
+    });
+
+    input.addEventListener("click", (e) => {
+      e.stopPropagation();
+      render("");
+      wrap.classList.add("open");
+    });
+  }
+
+  function enhanceAll() {
+    ["pLanguage", "sDefaultLanguage"].forEach((id) => attachSearchableDropdown(document.getElementById(id), LANGUAGES, "Search language (e.g. en-US, English, Urdu)"));
+    ["pCountry"].forEach((id) => attachSearchableDropdown(document.getElementById(id), COUNTRIES, "Search country (e.g. US, Pakistan, UK)"));
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", enhanceAll);
+  } else {
+    enhanceAll();
+  }
+  const mo = new MutationObserver(enhanceAll);
+  mo.observe(document.documentElement, { childList: true, subtree: true });
+})();

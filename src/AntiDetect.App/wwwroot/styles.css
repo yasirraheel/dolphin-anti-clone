@@ -1556,3 +1556,18 @@ textarea:focus,
 .card-grid[style*="display: none"] {
   display: none !important;
 }
+
+
+/* ---- v1.0.9 Permanently suppress native <select> popup inside custom dropdown ---- */
+.pv-select-wrap > select,
+.pv-select-wrap > select.pv-select-native,
+select.pv-select-native {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  position: absolute !important;
+}
