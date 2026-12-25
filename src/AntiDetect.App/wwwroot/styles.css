@@ -1373,3 +1373,50 @@ textarea {
 .gate-subtitle {
   font-size: 14px !important;
 }
+
+
+/* ---- v1.0.4 Layout Polish: Zero truncation, proper scroll, clean inline inputs ---- */
+.sidebar {
+  width: 268px !important;
+}
+.brand-header {
+  gap: 10px !important;
+  padding: 0 14px !important;
+}
+.brand-name {
+  font-size: 16.5px !important;
+  letter-spacing: 0.06em !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+.plan-badge {
+  font-size: 8.5px !important;
+  padding: 2px 5px !important;
+  letter-spacing: 0.04em !important;
+  flex-shrink: 0 !important;
+}
+.main-area {
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+.view {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+}
+.u-credits-input,
+.u-cost-input {
+  height: 38px !important;
+  font-size: 14px !important;
+  padding: 0 10px !important;
+}
+#uAssignProfilesBox,
+#uAssignProfilesBox span {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  font-weight: 400 !important;
+  font-size: 13.5px !important;
+}
