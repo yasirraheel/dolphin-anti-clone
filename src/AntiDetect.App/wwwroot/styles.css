@@ -1730,20 +1730,20 @@ input[type="checkbox"] {
   justify-content: flex-end !important;
   gap: 6px !important;
 }
-/* ---- v1.0.16 Match Start/Stop button with primary Sync Now / + Add Account style ---- */
+/* ---- v1.0.17 Match Start/Stop button EXACT size & text to Sync Now / + Add Account ---- */
 .btn-launch {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 7px !important;
-  min-width: 84px !important;
-  height: 34px !important;
-  padding: 0 14px !important;
+  gap: 8px !important;
+  min-width: 104px !important;
+  height: 42px !important;
+  padding: 0 20px !important;
   border-radius: 9px !important;
   border: 1px solid var(--accent) !important;
   background: var(--accent) !important;
   color: #062118 !important;
-  font-size: 13px !important;
+  font-size: 14.5px !important;
   font-weight: 700 !important;
   line-height: 1 !important;
   cursor: pointer !important;
@@ -1751,8 +1751,8 @@ input[type="checkbox"] {
   transition: filter 0.14s ease, transform 0.08s ease, background 0.14s ease, border-color 0.14s ease !important;
 }
 .btn-launch svg {
-  width: 12px !important;
-  height: 12px !important;
+  width: 14px !important;
+  height: 14px !important;
   flex-shrink: 0 !important;
 }
 .btn-launch:hover {
@@ -1778,13 +1778,13 @@ input[type="checkbox"] {
 .btn-launch.is-loading {
   opacity: 0.88 !important;
   cursor: wait !important;
-  min-width: 108px !important;
+  min-width: 128px !important;
   pointer-events: none !important;
 }
 .btn-spinner {
-  width: 12px;
-  height: 12px;
-  border: 2px solid currentColor;
+  width: 14px;
+  height: 14px;
+  border: 2.2px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
   display: inline-block;
@@ -1795,7 +1795,11 @@ input[type="checkbox"] {
   to { transform: rotate(360deg); }
 }
 .row-icon-btn {
-  width: 32px !important;
-  height: 32px !important;
-  border-radius: 8px !important;
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 9px !important;
+}
+.row-icon-btn svg {
+  width: 16px !important;
+  height: 16px !important;
 }
