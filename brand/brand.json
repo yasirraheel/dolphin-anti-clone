@@ -1,0 +1,21 @@
+{
+  "appName": "ProfileVault",
+  "shortName": "PV",
+  "tagline": "Personal Client Vault",
+  "appVersion": "1.0.0",
+  "dataFolderName": "ProfileVault",
+  "accentColor": "#10b981",
+  "accentHover": "#059669",
+  "bgPrimary": "#151619",
+  "bgSecondary": "#1b1c20",
+  "bgSurface": "#202227",
+  "borderColor": "#2c2f36",
+  "supportUrl": "https://github.com/yasirraheel/dolphin-anti-clone",
+  "websiteUrl": "https://antidetect.previewforge.online/vault",
+  "manifestUrl": "https://antidetect.previewforge.online/vault/updates/manifest.json",
+  "apiBaseUrl": "https://antidetect.previewforge.online/vault",
+  "defaultEnginePath": "G:\\FingerprintChromium\\chrome.exe",
+  "planBadge": "PERSONAL",
+  "showPoweredBy": false,
+  "poweredByText": ""
+}

@@ -1,0 +1,1314 @@
+(() => {
+  // Prevent mouse-wheel scroll from changing any number input
+  document.addEventListener("wheel", (e) => {
+    const t = e.target;
+    if (t && t.tagName === "INPUT" && t.type === "number") {
+      e.preventDefault();
+      if (document.activeElement === t) t.blur();
+    }
+  }, { passive: false });
+
+  const isWebView = !!(window.chrome && window.chrome.webview);
+  const pending = new Map();
+  let reqSeq = 1;
+
+  const state = {
+    brand: {},
+    logoDataUri: "",
+    settings: {},
+    profiles: [],
+    proxies: [],
+    runningIds: new Set(),
+    selectedIds: new Set(),
+    engineAvailable: false,
+    resolvedEnginePath: "",
+    storageRoot: "",
+    brandFilePath: ""
+  };
+
+  function callHost(action, payload = {}) {
+    if (!isWebView) {
+      return Promise.resolve(mockHost(action, payload));
+    }
+    return new Promise((resolve, reject) => {
+      const id = String(reqSeq++);
+      pending.set(id, { resolve, reject });
+      window.chrome.webview.postMessage({ id, action, payload });
+    });
+  }
+
+  function mockHost(action, payload) {
+    if (action === "getInitState") {
+      return {
+        brand: {
+          appName: "AntiDetect", shortName: "AD", tagline: "Isolated Browser Manager",
+          appVersion: "1.0.0", dataFolderName: "AntiDetect",
+          accentColor: "#8b5cf6", accentHover: "#7c3aed",
+          bgPrimary: "#111318", bgSecondary: "#171a21", bgSurface: "#1e222b", borderColor: "#2a2f3a",
+          planBadge: "PRO", supportUrl: "", websiteUrl: "", manifestUrl: ""
+        },
+        logoDataUri: "",
+        settings: { enginePath: "G:\\FingerprintChromium\\chrome.exe", defaultStartUrl: "https://browserleaks.com/ip", defaultTimezone: "America/New_York", defaultLanguage: "en-US", enableCdpPort: true, autoCheckUpdates: true },
+        profiles: [],
+        proxies: [],
+        runningIds: [],
+        engineAvailable: false,
+        resolvedEnginePath: "G:\\FingerprintChromium\\chrome.exe",
+        storageRoot: "%LOCALAPPDATA%\\AntiDetect",
+        brandFilePath: "brand/brand.json"
+      };
+    }
+    return payload;
+  }
+
+  if (isWebView) {
+    window.chrome.webview.addEventListener("message", (event) => {
+      const msg = event.data;
+      if (!msg) return;
+      if (msg.type === "response" && msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.ok) resolve(msg.data);
+        else reject(new Error(msg.error || "Unknown error"));
+      } else if (msg.type === "event" && msg.name === "profileState") {
+        const { profileId, running } = msg.data || {};
+        if (running) state.runningIds.add(profileId);
+        else state.runningIds.delete(profileId);
+        renderProfiles();
+      } else if (msg.type === "event" && msg.name === "syncStatus") {
+        const { state: s, message } = msg.data || {};
+        if (message) {
+          toast(message, s === "done" ? "success" : s === "error" ? "error" : "info");
+        }
+      } else if (msg.type === "event" && msg.name === "updateProgress") {
+        const { percent, status } = msg.data || {};
+        const banner = $("progressBanner");
+        if ($("engineSetupGate").style.display === "flex") {
+          $("setupProgressText").textContent = status || "Working...";
+          if (typeof percent === "number" && percent >= 0) {
+            $("setupProgressPct").textContent = `${percent}%`;
+            $("setupProgressFill").style.width = `${percent}%`;
+          }
+          return;
+        }
+        banner.style.display = "flex";
+        $("progressText").textContent = status || "Working...";
+        $("btnRetryDownload").style.display = "none";
+        if (typeof percent === "number" && percent >= 0) {
+          $("progressPct").textContent = `${percent}%`;
+          $("progressFill").style.width = `${percent}%`;
+        }
+        if (percent >= 100) {
+          setTimeout(() => { banner.style.display = "none"; }, 2200);
+        }
+      }
+    });
+  }
+
+  const $ = (id) => document.getElementById(id);
+
+  function toast(message, kind = "info") {
+    const el = document.createElement("div");
+    el.className = `toast ${kind}`;
+    el.textContent = message;
+    $("toastContainer").appendChild(el);
+    setTimeout(() => el.remove(), 3500);
+  }
+
+  function applyBrandTheme() {
+    const b = state.brand || {};
+    const r = document.documentElement.style;
+    if (b.accentColor) r.setProperty("--accent", b.accentColor);
+    if (b.accentHover) r.setProperty("--accent-hover", b.accentHover);
+    if (b.bgPrimary) r.setProperty("--bg-primary", b.bgPrimary);
+    if (b.bgSecondary) r.setProperty("--bg-secondary", b.bgSecondary);
+    if (b.bgSurface) r.setProperty("--bg-surface", b.bgSurface);
+    if (b.borderColor) r.setProperty("--border", b.borderColor);
+
+    document.title = b.appName || "AntiDetect";
+    $("brandName").textContent = b.appName || "AntiDetect";
+    $("planBadge").textContent = b.planBadge || "";
+    $("planBadge").style.display = b.planBadge ? "inline-block" : "none";
+    $("brandVersion").textContent = `v${b.appVersion || "1.0.0"}`;
+
+    const logoBox = $("brandLogo");
+    if (state.logoDataUri) {
+      logoBox.innerHTML = `<img src="${state.logoDataUri}" alt="logo" />`;
+    } else {
+      logoBox.textContent = (b.shortName || b.appName || "AD").slice(0, 2).toUpperCase();
+    }
+
+    const powered = $("poweredByText");
+    if (b.showPoweredBy && b.poweredByText) {
+      powered.textContent = b.poweredByText;
+      powered.style.display = "block";
+    } else {
+      powered.style.display = "none";
+    }
+  }
+
+  function renderEngineStatus() {
+    const pill = $("engineStatusPill");
+    const txt = $("engineStatusText");
+    const banner = $("engineBanner");
+    if (state.engineAvailable) {
+      pill.className = "engine-pill ok";
+      txt.textContent = "Engine ready";
+      banner.style.display = "none";
+    } else {
+      pill.className = "engine-pill err";
+      txt.textContent = "Engine missing";
+      banner.style.display = "flex";
+      $("engineBannerPath").textContent = ` ${state.resolvedEnginePath}`;
+    }
+  }
+
+  function getProxyLabel(p) {
+    if (p.proxyOverride) return p.proxyOverride;
+    if (!p.proxyId) return "No proxy";
+    const px = state.proxies.find((x) => x.id === p.proxyId);
+    return px ? `${px.protocol.toUpperCase()} · ${px.host}:${px.port}` : "No proxy";
+  }
+
+  function osIconSvg(platform) {
+    if (platform === "macos") {
+      return `<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>`;
+    }
+    if (platform === "linux") {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><circle cx="9.5" cy="10" r="1" fill="currentColor"/><circle cx="14.5" cy="10" r="1" fill="currentColor"/></svg>`;
+    }
+    return `<svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12"><path d="M3 5.5l7.4-1v7.1H3V5.5zm8.6-1.2L21 3v8.6h-9.4V4.3zM3 12.8h7.4v7.1L3 18.9v-6.1zm8.6 0H21V21l-9.4-1.3v-6.9z"/></svg>`;
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderProfiles() {
+    const q = ($("searchInput").value || "").trim().toLowerCase();
+    const filter = $("statusFilter").value;
+    const tbody = $("profilesTbody");
+
+    $("navProfileCount").textContent = state.profiles.length;
+
+    const list = state.profiles.filter((p) => {
+      const running = state.runningIds.has(p.id);
+      if (filter === "running" && !running) return false;
+      if (filter === "ready" && running) return false;
+      if (!q) return true;
+      const hay = `${p.name} ${p.notes} ${(p.tags || []).join(" ")} ${p.country}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (list.length === 0) {
+      tbody.innerHTML = "";
+      $("profilesEmpty").style.display = "block";
+    } else {
+      $("profilesEmpty").style.display = "none";
+      tbody.innerHTML = list.map((p) => {
+        const running = state.runningIds.has(p.id);
+        const checked = state.selectedIds.has(p.id) ? "checked" : "";
+        const tagsHtml = (p.tags || []).filter(Boolean).slice(0, 3)
+          .map((t) => `<span class="tag-chip">${escapeHtml(t)}</span>`).join("");
+        return `
+          <tr data-id="${escapeHtml(p.id)}">
+            <td class="col-check"><input type="checkbox" class="row-check" data-id="${escapeHtml(p.id)}" ${checked} /></td>
+            <td>
+              <div class="profile-name-cell">
+                <span class="os-badge" title="${escapeHtml(p.platform || "windows")}">${osIconSvg(p.platform)}</span>
+                <div>
+                  <div class="profile-title">${escapeHtml(p.name)}</div>
+                  <div class="profile-sub">${escapeHtml(p.browserBrand)} · #${p.seed}</div>
+                </div>
+              </div>
+            </td>
+            <td>
+              <span class="status-pill ${running ? "running" : ""}">
+                <span class="sdot"></span>${running ? "Running" : "Ready"}
+              </span>
+            </td>
+            <td>
+              <span class="proxy-cell ${p.proxyId || p.proxyOverride ? "has-proxy" : ""}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="12" height="12"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+                ${escapeHtml(getProxyLabel(p))}
+              </span>
+            </td>
+            <td>${tagsHtml || '<span class="profile-sub">—</span>'}</td>
+            <td class="notes-cell" title="${escapeHtml(p.notes)}">${escapeHtml(p.notes) || '<span class="profile-sub">—</span>'}</td>
+            <td><span class="locale-cell">${escapeHtml(p.country || "US")} · ${escapeHtml(p.language || "en-US")}</span></td>
+            <td class="col-actions">
+              <div class="row-actions">
+                <button class="btn-launch ${running ? "is-running" : ""}" data-action="${running ? "stop" : "start"}" data-id="${escapeHtml(p.id)}">
+                  ${running
+                    ? '<svg viewBox="0 0 24 24" fill="currentColor" width="10" height="10"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Stop</span>'
+                    : '<svg viewBox="0 0 24 24" fill="currentColor" width="10" height="10"><path d="M7 5.5v13l11-6.5-11-6.5z"/></svg><span>Start</span>'}
+                </button>
+                <div class="action-icons admin-only">
+                  <button class="row-icon-btn" data-action="edit" data-id="${escapeHtml(p.id)}" title="Edit profile">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                  </button>
+                  <button class="row-icon-btn" data-action="duplicate" data-id="${escapeHtml(p.id)}" title="Duplicate profile">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  </button>
+                  <button class="row-icon-btn" data-action="folder" data-id="${escapeHtml(p.id)}" title="Open data folder">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+                  </button>
+                  <button class="row-icon-btn danger" data-action="delete" data-id="${escapeHtml(p.id)}" title="Delete profile">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+                  </button>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    updateBulkBar();
+  }
+
+  function renderProxies() {
+    const tbody = $("proxiesTbody");
+    $("navProxyCount").textContent = state.proxies.length;
+    if (state.proxies.length === 0) {
+      tbody.innerHTML = "";
+      $("proxiesEmpty").style.display = "block";
+      return;
+    }
+    $("proxiesEmpty").style.display = "none";
+    tbody.innerHTML = state.proxies.map((px) => `
+      <tr>
+        <td><strong>${escapeHtml(px.name || px.host)}</strong></td>
+        <td>${escapeHtml((px.protocol || "http").toUpperCase())}</td>
+        <td>${escapeHtml(px.host)}:${px.port}</td>
+        <td>${px.username ? escapeHtml(px.username) : '<span class="profile-sub">None</span>'}</td>
+        <td>${escapeHtml(px.country || "—")}</td>
+        <td class="col-actions">
+          <button class="btn btn-sm btn-ghost" data-px-delete="${escapeHtml(px.id)}">Delete</button>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  function updateBulkBar() {
+    const count = state.selectedIds.size;
+    $("bulkBar").style.display = count > 0 ? "flex" : "none";
+    $("bulkCount").textContent = count;
+  }
+
+  function populateProxySelect(selectedId) {
+    const sel = $("pProxyId");
+    sel.innerHTML = `<option value="">No proxy (Direct)</option>` +
+      state.proxies.map((px) =>
+        `<option value="${escapeHtml(px.id)}">${escapeHtml(px.name || px.host)} (${escapeHtml(px.protocol)}://${escapeHtml(px.host)}:${px.port})</option>`
+      ).join("");
+    sel.value = selectedId || "";
+  }
+
+  function openProfileModal(profile = null) {
+    const isEdit = !!profile;
+    $("profileModalTitle").textContent = isEdit ? "Edit Profile" : "Create Profile";
+    $("pId").value = profile ? profile.id : "";
+    $("pName").value = profile ? profile.name : `Profile #${state.profiles.length + 1}`;
+    $("pPlatform").value = profile ? profile.platform : "windows";
+    $("pBrand").value = profile ? profile.browserBrand : "Chrome";
+    populateProxySelect(profile ? profile.proxyId : "");
+    $("pProxyOverride").value = profile ? (profile.proxyOverride || "") : "";
+    $("pTimezone").value = profile ? profile.timezone : (state.settings.defaultTimezone || "America/New_York");
+    $("pLanguage").value = profile ? profile.language : (state.settings.defaultLanguage || "en-US");
+    $("pCountry").value = profile ? profile.country : "US";
+    $("pCpuCores").value = profile ? (profile.cpuCores || 8) : 8;
+    $("pSeed").value = profile ? profile.seed : Math.floor(10000 + Math.random() * 900000000);
+    $("pStartUrl").value = profile ? (profile.startUrl || "") : (state.settings.defaultStartUrl || "https://browserleaks.com/ip");
+    $("pAllowedUrls").value = profile && Array.isArray(profile.allowedUrls) ? profile.allowedUrls.join("\n") : "";
+    $("pTags").value = profile ? (profile.tags || []).join(", ") : "";
+    $("pNotes").value = profile ? (profile.notes || "") : "";
+    $("pCookies").value = "";
+    $("profileModal").style.display = "flex";
+  }
+
+  function closeProfileModal() {
+    $("profileModal").style.display = "none";
+  }
+
+  function fillSettingsForm() {
+    const s = state.settings || {};
+    $("sEnginePath").value = s.enginePath || "";
+    $("sDefaultStartUrl").value = s.defaultStartUrl || "";
+    $("sDefaultTimezone").value = s.defaultTimezone || "";
+    $("sDefaultLanguage").value = s.defaultLanguage || "";
+    $("sEnableCdp").checked = s.enableCdpPort !== false;
+    $("sManifestUrl").value = s.manifestUrl || "";
+    $("sAutoCheckUpdates").checked = s.autoCheckUpdates !== false;
+    $("sLockDevTools").checked = !!s.lockDevTools;
+    $("sBlockExtensions").checked = !!s.blockExtensions;
+    $("sAllowedUrls").value = Array.isArray(s.allowedUrls) ? s.allowedUrls.join("\n") : "";
+    $("sBlockedUrls").value = Array.isArray(s.blockedUrls) ? s.blockedUrls.join("\n") : "";
+    $("storageRootText").textContent = state.storageRoot || "";
+    renderPolicyStatus();
+  }
+
+  function renderPolicyStatus() {
+    const p = state.policyStatus || {};
+    const parts = [];
+    parts.push(p.devToolsLocked ? "DevTools: Locked" : "DevTools: Open");
+    parts.push(p.extensionsBlocked ? "Ext: Blocked" : "Ext: Allowed");
+    $("policyStatusText").textContent = parts.join(" · ");
+  }
+
+  function fillBrandForm() {
+    const b = state.brand || {};
+    $("bAppName").value = b.appName || "";
+    $("bShortName").value = b.shortName || "";
+    $("bTagline").value = b.tagline || "";
+    $("bPlanBadge").value = b.planBadge || "";
+    $("bVersion").value = b.appVersion || "1.0.0";
+    $("bDataFolder").value = b.dataFolderName || "AntiDetect";
+    $("bManifestUrl").value = b.manifestUrl || "";
+    $("bSupportUrl").value = b.supportUrl || "";
+    $("bWebsiteUrl").value = b.websiteUrl || "";
+    $("bAccentColor").value = b.accentColor || "#2b7fff";
+    $("bAccentHover").value = b.accentHover || "#1a6ce8";
+    $("bBgPrimary").value = b.bgPrimary || "#151619";
+    $("bBgSecondary").value = b.bgSecondary || "#1b1c20";
+    $("bBgSurface").value = b.bgSurface || "#202227";
+    $("bBorderColor").value = b.borderColor || "#2c2f36";
+    $("brandFilePathText").textContent = state.brandFilePath || "";
+  }
+
+  function switchView(viewName) {
+    document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === viewName));
+    document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${viewName}`));
+    if (viewName === "settings") fillSettingsForm();
+    if (viewName === "branding") fillBrandForm();
+    if (viewName === "dashboard") loadDashboard();
+    if (viewName === "account") renderCloudAuth();
+    if (viewName === "users") loadAdminUsers();
+    if (viewName === "bookmarks") loadSharedBookmarks();
+    if (viewName === "settings" && state.cloudAuth && state.cloudAuth.role === "admin") {
+      callHost("adminGetSettings").then((r) => {
+        if (r && typeof r.flowVideoCost === "number") $("sFlowVideoCost").value = r.flowVideoCost;
+      }).catch(() => {});
+    }
+  }
+
+  function applyGates() {
+    const loggedIn = !!(state.cloudAuth && state.cloudAuth.authenticated);
+    const isAdmin = loggedIn && state.cloudAuth.role === "admin";
+    document.body.classList.toggle("role-user", !isAdmin);
+
+    // Sync gate logos & names
+    ["gateLogo1", "gateLogo2"].forEach((id) => {
+      const box = $(id);
+      if (!box) return;
+      if (state.logoDataUri) box.innerHTML = `<img src="${state.logoDataUri}" alt="logo" />`;
+      else box.textContent = (state.brand.shortName || state.brand.appName || "AD").slice(0, 2).toUpperCase();
+    });
+    if ($("gateTitle1")) $("gateTitle1").textContent = state.brand.appName || "AntiDetect";
+    if ($("gateTitle2")) $("gateTitle2").textContent = state.brand.appName || "AntiDetect";
+
+    // Gate 1: Engine missing -> mandatory Setup dialog (no dashboard / no Update Now bar!)
+    if (!state.engineAvailable) {
+      $("engineSetupGate").style.display = "flex";
+      $("loginGate").style.display = "none";
+      $("updateBanner").style.display = "none";
+      $("engineBanner").style.display = "none";
+      return;
+    }
+    $("engineSetupGate").style.display = "none";
+
+    // Gate 2: Not signed in -> mandatory Login dialog (Sign In ONLY, NO Sign Up!)
+    if (!loggedIn) {
+      $("loginGate").style.display = "flex";
+      $("updateBanner").style.display = "none";
+      return;
+    }
+    $("loginGate").style.display = "none";
+
+    if (!isAdmin) {
+      switchView("browsers");
+    }
+  }
+
+  $("btnGateDownloadEngine").addEventListener("click", async () => {
+    const btn = $("btnGateDownloadEngine");
+    btn.disabled = true;
+    btn.textContent = "Downloading...";
+    try {
+      await callHost("checkUpdates");
+      const engRes = await callHost("downloadEngine");
+      state.engineAvailable = engRes.engineAvailable;
+      state.resolvedEnginePath = engRes.resolvedEnginePath;
+      renderEngineStatus();
+      applyGates();
+      toast("Engine installed!", "success");
+    } catch (err) {
+      $("setupProgressText").textContent = err.message;
+      btn.textContent = "Resume Download";
+      btn.disabled = false;
+      toast(err.message, "error");
+    }
+  });
+
+  let gate2faChallenge = null;
+
+  $("btnGateLogin").addEventListener("click", async () => {
+    const email = $("gateEmail").value.trim();
+    const password = $("gatePassword").value;
+    $("gateError").textContent = "";
+    $("btnGateLogin").disabled = true;
+    try {
+      const apiUrl = state.brand.apiBaseUrl || "https://antidetect.previewforge.online";
+      const res = await callHost("cloudLogin", { email, password, apiUrl });
+      if (res.requires2fa) {
+        gate2faChallenge = { challengeToken: res.challengeToken, email, password, apiUrl: res.apiBaseUrl };
+        $("gate2faBox").style.display = "block";
+        $("btnGateLogin").style.display = "none";
+        $("btnGateVerify2fa").style.display = "block";
+        return;
+      }
+      state.cloudAuth = res.auth;
+      const sync = await callHost("cloudSyncPull");
+      state.profiles = sync.profiles || [];
+      state.proxies = sync.proxies || [];
+      if (sync.settings) state.settings = sync.settings;
+      if (sync.policyStatus) state.policyStatus = sync.policyStatus;
+      renderCloudAuth();
+      renderProfiles();
+      renderProxies();
+      applyGates();
+      toast(sync.message || "Signed in!", "success");
+    } catch (err) {
+      $("gateError").textContent = err.message;
+    } finally {
+      $("btnGateLogin").disabled = false;
+    }
+  });
+
+  $("btnGateVerify2fa").addEventListener("click", async () => {
+    if (!gate2faChallenge) return;
+    $("gateError").textContent = "";
+    $("btnGateVerify2fa").disabled = true;
+    try {
+      const res = await callHost("cloudVerify2fa", {
+        ...gate2faChallenge,
+        code: $("gate2faCode").value.trim()
+      });
+      gate2faChallenge = null;
+      $("gate2faBox").style.display = "none";
+      $("btnGateLogin").style.display = "block";
+      $("btnGateVerify2fa").style.display = "none";
+      state.cloudAuth = res.auth;
+      const sync = await callHost("cloudSyncPull");
+      state.profiles = sync.profiles || [];
+      state.proxies = sync.proxies || [];
+      if (sync.settings) state.settings = sync.settings;
+      if (sync.policyStatus) state.policyStatus = sync.policyStatus;
+      renderCloudAuth();
+      renderProfiles();
+      renderProxies();
+      applyGates();
+      toast(sync.message || "Signed in!", "success");
+    } catch (err) {
+      $("gateError").textContent = err.message;
+    } finally {
+      $("btnGateVerify2fa").disabled = false;
+    }
+  });
+
+  async function loadSharedBookmarks() {
+    const el = $("bookmarksList");
+    if (!el) return;
+    try {
+      const res = await callHost("listBookmarks");
+      const list = res.bookmarks || [];
+      if (!list.length) {
+        el.innerHTML = '<div class="muted">No shared bookmarks yet. Add one on the left!</div>';
+        return;
+      }
+      el.innerHTML = list.map((b) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border-subtle);">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(b.title)}</div>
+            <div class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(b.url)}</div>
+          </div>
+          <button class="btn btn-sm btn-danger" data-del-bm="${b.id}">Delete</button>
+        </div>
+      `).join("");
+    } catch (err) {
+      el.innerHTML = `<div class="muted">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  $("btnAddBookmark")?.addEventListener("click", async () => {
+    const title = $("bmTitle").value.trim();
+    const url = $("bmUrl").value.trim();
+    if (!url) { toast("Enter a bookmark URL", "error"); return; }
+    try {
+      await callHost("addBookmark", { title, url });
+      $("bmTitle").value = "";
+      $("bmUrl").value = "";
+      toast("Bookmark added for all profiles!", "success");
+      loadSharedBookmarks();
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("bookmarksList")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-del-bm]");
+    if (!btn) return;
+    const id = Number(btn.dataset.delBm);
+    try {
+      await callHost("deleteBookmark", { id });
+      toast("Bookmark removed", "success");
+      loadSharedBookmarks();
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  async function loadAdminUsers() {
+    const el = $("adminUsersList");
+    const assignBox = $("uAssignProfilesBox");
+    if (assignBox) {
+      assignBox.innerHTML = state.profiles.length
+        ? state.profiles.map((p) => `
+            <label style="flex-direction:row;align-items:center;gap:7px;cursor:pointer;color:var(--text-main);">
+              <input type="checkbox" class="u-create-prof-check" value="${escapeHtml(p.id)}" />
+              <span>${escapeHtml(p.name)}</span>
+            </label>
+          `).join("")
+        : '<span class="muted">No profiles created yet.</span>';
+    }
+    if (!el) return;
+    try {
+      const res = await callHost("adminListUsers");
+      const users = res.users || [];
+      el.innerHTML = users.map((u) => {
+        const assignedSet = new Set(u.assignedProfileIds || []);
+        const isUserAdmin = (u.role || "user") === "admin";
+        const profChecks = state.profiles.map((p) => `
+          <label style="flex-direction:row;align-items:center;gap:5px;cursor:pointer;font-size:11.5px;color:var(--text-muted);">
+            <input type="checkbox" class="u-assign-check" data-uid="${u.id}" value="${escapeHtml(p.id)}" ${assignedSet.has(p.id) ? "checked" : ""} />
+            <span>${escapeHtml(p.name)}</span>
+          </label>
+        `).join("");
+        return `
+          <div style="padding:10px 0;border-bottom:1px solid var(--border-subtle);">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span><strong style="color:#fff;">${escapeHtml(u.email)}</strong> ${u.displayName ? "(" + escapeHtml(u.displayName) + ")" : ""}</span>
+              <span class="tag-chip">${escapeHtml((u.role || "user").toUpperCase())}</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
+              <span class="muted" style="font-size:12px;">Credits:</span>
+              <input type="number" class="u-credits-input" data-uid="${u.id}" value="${u.credits ?? 0}" style="width:90px;height:32px;" />
+              <span class="muted" style="font-size:12px;">Cost:</span>
+              <input type="number" class="u-cost-input" data-uid="${u.id}" value="${u.generationCost ?? 10}" min="0" style="width:70px;height:32px;" />
+              <button class="btn btn-sm btn-outline" data-save-credits="${u.id}">Save Credits</button>
+              <span class="muted" style="font-size:11px;">(-1 = Unlimited)</span>
+            </div>
+            ${!isUserAdmin && state.profiles.length ? `
+              <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px;">
+                ${profChecks}
+                <button class="btn btn-sm btn-outline" data-save-assign="${u.id}">Save Access</button>
+              </div>
+            ` : isUserAdmin ? '<div class="muted" style="margin-top:4px;font-size:11px;">Full access to all profiles & policies</div>' : ""}
+          </div>
+        `;
+      }).join("") || "No users yet.";
+    } catch (err) {
+      el.textContent = err.message;
+    }
+  }
+
+  $("adminUsersList").addEventListener("click", async (e) => {
+    const crBtn = e.target.closest("button[data-save-credits]");
+    if (crBtn) {
+      const userId = Number(crBtn.dataset.saveCredits);
+      const credits = Number(document.querySelector(`.u-credits-input[data-uid="${userId}"]`).value);
+      const generationCost = Number(document.querySelector(`.u-cost-input[data-uid="${userId}"]`).value);
+      try {
+        await callHost("adminUpdateCredits", { userId, credits, generationCost });
+        toast("User credits updated!", "success");
+      } catch (err) { toast(err.message, "error"); }
+      return;
+    }
+    const btn = e.target.closest("button[data-save-assign]");
+    if (!btn) return;
+    const userId = Number(btn.dataset.saveAssign);
+    const ids = Array.from(document.querySelectorAll(`.u-assign-check[data-uid="${userId}"]:checked`))
+      .map((cb) => cb.value);
+    try {
+      await callHost("adminAssignProfiles", { userId, assignedProfileIds: ids });
+      toast("Profile access updated!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnAdminCreateUser").addEventListener("click", async () => {
+    const assignedProfileIds = Array.from(document.querySelectorAll(".u-create-prof-check:checked"))
+      .map((cb) => cb.value);
+    try {
+      await callHost("adminCreateUser", {
+        displayName: $("uDisplayName").value.trim(),
+        email: $("uEmail").value.trim(),
+        password: $("uPassword").value,
+        role: $("uRole").value,
+        credits: Number($("uCredits").value),
+        generationCost: Number($("uGenCost").value),
+        assignedProfileIds
+      });
+      $("uDisplayName").value = "";
+      $("uEmail").value = "";
+      $("uPassword").value = "";
+      toast("User created with credits & assigned profiles!", "success");
+      loadAdminUsers();
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  let pending2fa = null;
+
+  function renderCloudAuth() {
+    const a = state.cloudAuth || {};
+    const loggedIn = !!a.authenticated;
+    $("cloudAuthCard").style.display = loggedIn ? "none" : "grid";
+    $("cloudSignedInCard").style.display = loggedIn ? "grid" : "none";
+    $("cloudTopActions").style.display = loggedIn ? "flex" : "none";
+    $("navAccountLabel").textContent = loggedIn ? (a.email || "Account").split("@")[0] : "Cloud Sync";
+    $("cApiUrl").value = a.apiBaseUrl || state.brand.apiBaseUrl || "https://antidetect.previewforge.online";
+    if (loggedIn) {
+      $("cUserEmail").textContent = a.email || "";
+      $("cUserServer").textContent = a.apiBaseUrl || "";
+      $("cUser2faStatus").textContent = a.totpEnabled ? "Enabled" : "Disabled";
+      $("btnEnable2fa").style.display = a.totpEnabled ? "none" : "inline-flex";
+      $("btnDisable2fa").style.display = a.totpEnabled ? "inline-flex" : "none";
+    }
+  }
+
+  $("btnCloudLogin").addEventListener("click", async () => {
+    try {
+      const email = $("cEmail").value.trim();
+      const password = $("cPassword").value;
+      const apiUrl = $("cApiUrl").value.trim();
+      const res = await callHost("cloudLogin", { email, password, apiUrl });
+      if (res.requires2fa) {
+        pending2fa = { challengeToken: res.challengeToken, email, password, apiUrl: res.apiBaseUrl };
+        $("c2faBox").style.display = "block";
+        $("btnCloudVerify2fa").style.display = "inline-flex";
+        $("btnCloudLogin").style.display = "none";
+        $("btnCloudRegister").style.display = "none";
+        toast("Enter your 6-digit 2FA authenticator code", "info");
+        return;
+      }
+      state.cloudAuth = res.auth;
+      renderCloudAuth();
+      toast("Signed in! Pulling cloud profiles...", "success");
+      const sync = await callHost("cloudSyncPull");
+      state.profiles = sync.profiles || [];
+      state.proxies = sync.proxies || [];
+      renderProfiles();
+      renderProxies();
+      toast(sync.message || "Synced!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnCloudVerify2fa").addEventListener("click", async () => {
+    if (!pending2fa) return;
+    try {
+      const res = await callHost("cloudVerify2fa", {
+        ...pending2fa,
+        code: $("c2faCode").value.trim()
+      });
+      pending2fa = null;
+      $("c2faBox").style.display = "none";
+      $("btnCloudVerify2fa").style.display = "none";
+      $("btnCloudLogin").style.display = "inline-flex";
+      $("btnCloudRegister").style.display = "inline-flex";
+      state.cloudAuth = res.auth;
+      renderCloudAuth();
+      const sync = await callHost("cloudSyncPull");
+      state.profiles = sync.profiles || [];
+      state.proxies = sync.proxies || [];
+      renderProfiles();
+      renderProxies();
+      toast(sync.message || "2FA verified & synced!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnCloudRegister").addEventListener("click", async () => {
+    try {
+      const res = await callHost("cloudRegister", {
+        email: $("cEmail").value.trim(),
+        password: $("cPassword").value,
+        displayName: $("cDisplayName").value.trim(),
+        apiUrl: $("cApiUrl").value.trim()
+      });
+      state.cloudAuth = res.auth;
+      renderCloudAuth();
+      toast("Account created & signed in!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  async function loadDashboard() {
+    const auth = state.cloudAuth || {};
+    const uEl = $("dashUserDetails");
+    if (uEl) {
+      uEl.innerHTML =
+        `<div><strong style="color:#fff;">Email:</strong> ${escapeHtml(auth.email || "Not signed in")}</div>` +
+        `<div><strong style="color:#fff;">Role:</strong> ${escapeHtml((auth.role || "user").toUpperCase())}</div>` +
+        `<div><strong style="color:#fff;">2FA:</strong> ${auth.totpEnabled ? "Enabled" : "Not enabled"}</div>`;
+    }
+    const listEl = $("dashAccountsList");
+    if (listEl) {
+      if (!state.profiles.length) {
+        listEl.innerHTML = '<div class="muted">No accounts assigned to you yet.</div>';
+      } else {
+        listEl.innerHTML = state.profiles.map((p) => {
+          const isRun = state.runningIds.has(p.id);
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border-subtle);">
+            <div>
+              <div style="font-weight:600;color:#fff;">${escapeHtml(p.name)}</div>
+              <div class="muted" style="font-size:12px;">${isRun ? "Running" : "Ready"}</div>
+            </div>
+            <button class="btn btn-sm ${isRun ? "btn-danger" : "btn-primary"}" data-dash-act="${isRun ? "stop" : "start"}" data-id="${escapeHtml(p.id)}">${isRun ? "Stop" : "Start"}</button>
+          </div>`;
+        }).join("");
+      }
+    }
+    try {
+      const cr = await callHost("getMyCredits");
+      if (cr.unlimited || cr.credits === -1) {
+        $("dashCreditsVal").textContent = "Unlimited";
+        $("dashCreditsSub").textContent = "Admin unlimited balance";
+      } else {
+        $("dashCreditsVal").textContent = String(cr.credits);
+        $("dashCreditsSub").textContent = `${cr.generationCost || 10} credits per generation`;
+      }
+    } catch (_) {
+      $("dashCreditsVal").textContent = "Unavailable";
+      $("dashCreditsSub").textContent = "Could not load balance from server.";
+    }
+  }
+
+  $("dashAccountsList")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-dash-act]");
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const act = btn.dataset.dashAct;
+    try {
+      if (act === "start") {
+        await callHost("launchProfile", { id });
+        state.runningIds.add(id);
+        toast("Account started", "success");
+      } else {
+        await callHost("stopProfile", { id });
+        state.runningIds.delete(id);
+        toast("Account stopped", "info");
+      }
+      renderProfiles();
+      loadDashboard();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  $("btnTestConnection")?.addEventListener("click", async () => {
+    const el = $("dashConnStatus");
+    if (el) el.textContent = "Testing connection to server...";
+    try {
+      const r = await callHost("testConnection");
+      if (el) {
+        el.textContent = r.message;
+        el.style.color = r.ok ? "#4ade80" : "#f87171";
+      }
+      toast(r.message, r.ok ? "success" : "error");
+    } catch (err) {
+      if (el) { el.textContent = err.message; el.style.color = "#f87171"; }
+      toast(err.message, "error");
+    }
+  });
+
+  async function doGlobalSyncPull() {
+    try {
+      const sync = await callHost("cloudSyncPull");
+      state.profiles = sync.profiles || [];
+      state.proxies = sync.proxies || [];
+      renderProfiles();
+      renderProxies();
+      loadDashboard();
+      toast(sync.message || "Synced from server", "success");
+    } catch (err) { toast(err.message, "error"); }
+  }
+
+  $("btnGlobalSync")?.addEventListener("click", doGlobalSyncPull);
+
+  async function doCloudLogout() {
+    const res = await callHost("cloudLogout");
+    state.cloudAuth = res.auth;
+    renderCloudAuth();
+    applyGates();
+    toast("Signed out", "info");
+  }
+
+  $("btnGlobalLogout")?.addEventListener("click", doCloudLogout);
+  $("btnCloudLogout")?.addEventListener("click", doCloudLogout);
+  $("btnSidebarLogout")?.addEventListener("click", doCloudLogout);
+
+  $("btnCloudSyncPull")?.addEventListener("click", doGlobalSyncPull);
+
+  $("btnCloudPushAll")?.addEventListener("click", async () => {
+    try {
+      const res = await callHost("cloudPushAll");
+      toast(res.message || "Uploaded!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnSetup2fa").addEventListener("click", async () => {
+    try {
+      const res = await callHost("cloudSetup2fa");
+      $("c2faSetupArea").style.display = "block";
+      $("c2faSecret").textContent = res.secret || "";
+      if (res.qrDataUri) {
+        $("c2faQrImg").src = res.qrDataUri;
+        $("c2faQrImg").style.display = "block";
+      }
+      toast("Scan the QR code with Google Authenticator!", "info");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnEnable2fa").addEventListener("click", async () => {
+    try {
+      const res = await callHost("cloudEnable2fa", { code: $("cManage2faCode").value.trim() });
+      state.cloudAuth = res.auth;
+      $("c2faSetupArea").style.display = "none";
+      renderCloudAuth();
+      toast("2FA enabled!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnDisable2fa").addEventListener("click", async () => {
+    try {
+      const res = await callHost("cloudDisable2fa", { code: $("cManage2faCode").value.trim() });
+      state.cloudAuth = res.auth;
+      renderCloudAuth();
+      toast("2FA disabled.", "info");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  // Event Wiring
+  document.querySelectorAll(".nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  $("searchInput").addEventListener("input", renderProfiles);
+  $("statusFilter").addEventListener("change", renderProfiles);
+  $("btnCreateProfile").addEventListener("click", () => openProfileModal());
+  $("btnEmptyCreate").addEventListener("click", () => openProfileModal());
+  $("btnCloseProfileModal").addEventListener("click", closeProfileModal);
+  $("btnCancelProfile").addEventListener("click", closeProfileModal);
+  $("btnRandomSeed").addEventListener("click", () => {
+    $("pSeed").value = Math.floor(10000 + Math.random() * 900000000);
+  });
+
+  $("btnSaveProfile").addEventListener("click", async () => {
+    const profile = {
+      id: $("pId").value || undefined,
+      name: $("pName").value.trim() || "New Profile",
+      platform: $("pPlatform").value,
+      browserBrand: $("pBrand").value,
+      proxyId: $("pProxyId").value || null,
+      proxyOverride: $("pProxyOverride").value.trim(),
+      timezone: $("pTimezone").value.trim() || "America/New_York",
+      language: $("pLanguage").value.trim() || "en-US",
+      country: $("pCountry").value.trim().toUpperCase() || "US",
+      cpuCores: Number($("pCpuCores").value) || 8,
+      seed: Number($("pSeed").value) || Math.floor(10000 + Math.random() * 900000000),
+      startUrl: $("pStartUrl").value.trim(),
+      allowedUrls: $("pAllowedUrls").value.split(/\r?\n/).map((u) => u.trim()).filter(Boolean),
+      tags: $("pTags").value.split(",").map((t) => t.trim()).filter(Boolean),
+      notes: $("pNotes").value.trim()
+    };
+    try {
+      const res = await callHost("saveProfile", profile);
+      state.profiles = res.profiles || state.profiles;
+
+      const rawCookies = ($("pCookies").value || "").trim();
+      const savedProfileId = (res.profile && res.profile.id) || profile.id;
+      if (rawCookies && savedProfileId) {
+        const cRes = await callHost("importCookies", { profileId: savedProfileId, raw: rawCookies });
+        toast(cRes.message || "Cookies saved", "success");
+      } else {
+        toast("Profile saved", "success");
+      }
+
+      closeProfileModal();
+      renderProfiles();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  $("btnLoadCookiesFile").addEventListener("click", async () => {
+    try {
+      const res = await callHost("browseCookiesFile");
+      if (res && res.content) {
+        $("pCookies").value = res.content;
+        toast(`Loaded ${res.fileName}`, "info");
+      }
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnImportCookiesLive").addEventListener("click", async () => {
+    const id = $("pId").value;
+    const raw = ($("pCookies").value || "").trim();
+    if (!id) return toast("Save the profile first, then import cookies.", "info");
+    if (!raw) return toast("Paste cookies first.", "error");
+    try {
+      const res = await callHost("importCookies", { profileId: id, raw });
+      toast(res.message || "Cookies imported", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnExportCookies").addEventListener("click", async () => {
+    const id = $("pId").value;
+    if (!id) return toast("Save and start the profile first to export cookies.", "info");
+    try {
+      const res = await callHost("exportCookies", { profileId: id });
+      $("pCookies").value = res.json || "[]";
+      if (navigator.clipboard && res.json) {
+        try { await navigator.clipboard.writeText(res.json); } catch {}
+      }
+      toast("Cookies exported & copied to clipboard!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("profilesTbody").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-action]");
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const action = btn.dataset.action;
+    try {
+      if (action === "start") {
+        const res = await callHost("launchProfile", { id });
+        state.runningIds.add(id);
+        renderProfiles();
+        toast(`Profile launched (CDP: ${res.debugPort || "off"})`, "success");
+      } else if (action === "stop") {
+        btn.disabled = true;
+        btn.textContent = "Syncing...";
+        const res = await callHost("stopProfile", { id });
+        state.runningIds.delete(id);
+        renderProfiles();
+        if (!res.syncedCookies) {
+          toast("Profile stopped", "info");
+        }
+      } else if (action === "edit") {
+        const p = state.profiles.find((x) => x.id === id);
+        if (p) openProfileModal(p);
+      } else if (action === "duplicate") {
+        const res = await callHost("duplicateProfile", { id });
+        state.profiles = res.profiles;
+        renderProfiles();
+        toast("Profile duplicated", "success");
+      } else if (action === "folder") {
+        await callHost("openFolder", { kind: "profile", profileId: id });
+      } else if (action === "delete") {
+        const res = await callHost("deleteProfile", { id });
+        state.profiles = res.profiles;
+        state.selectedIds.delete(id);
+        renderProfiles();
+        toast("Profile deleted", "info");
+      }
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  $("profilesTbody").addEventListener("change", (e) => {
+    if (!e.target.classList.contains("row-check")) return;
+    const id = e.target.dataset.id;
+    if (e.target.checked) state.selectedIds.add(id);
+    else state.selectedIds.delete(id);
+    updateBulkBar();
+  });
+
+  $("checkAll").addEventListener("change", (e) => {
+    if (e.target.checked) state.profiles.forEach((p) => state.selectedIds.add(p.id));
+    else state.selectedIds.clear();
+    renderProfiles();
+  });
+
+  $("btnBulkStart").addEventListener("click", async () => {
+    for (const id of state.selectedIds) {
+      try {
+        await callHost("launchProfile", { id });
+        state.runningIds.add(id);
+      } catch (err) { toast(err.message, "error"); }
+    }
+    renderProfiles();
+  });
+
+  $("btnBulkStop").addEventListener("click", async () => {
+    for (const id of state.selectedIds) {
+      await callHost("stopProfile", { id });
+      state.runningIds.delete(id);
+    }
+    renderProfiles();
+  });
+
+  $("btnBulkDelete").addEventListener("click", async () => {
+    const ids = Array.from(state.selectedIds);
+    const res = await callHost("bulkDeleteProfiles", { ids });
+    state.profiles = res.profiles;
+    state.selectedIds.clear();
+    renderProfiles();
+    toast(`${ids.length} profiles deleted`, "info");
+  });
+
+  // Proxies
+  const openProxyModal = () => {
+    $("pxId").value = "";
+    $("pxName").value = "";
+    $("pxProtocol").value = "http";
+    $("pxCountry").value = "US";
+    $("pxHost").value = "";
+    $("pxPort").value = "8080";
+    $("pxUser").value = "";
+    $("pxPass").value = "";
+    $("proxyModal").style.display = "flex";
+  };
+  $("btnAddProxy").addEventListener("click", openProxyModal);
+  $("btnEmptyAddProxy").addEventListener("click", openProxyModal);
+  $("btnCloseProxyModal").addEventListener("click", () => ($("proxyModal").style.display = "none"));
+  $("btnCancelProxy").addEventListener("click", () => ($("proxyModal").style.display = "none"));
+
+  $("btnSaveProxy").addEventListener("click", async () => {
+    const proxy = {
+      id: $("pxId").value || undefined,
+      name: $("pxName").value.trim(),
+      protocol: $("pxProtocol").value,
+      country: $("pxCountry").value.trim().toUpperCase(),
+      host: $("pxHost").value.trim(),
+      port: Number($("pxPort").value) || 8080,
+      username: $("pxUser").value.trim(),
+      password: $("pxPass").value
+    };
+    if (!proxy.host) return toast("Proxy host is required", "error");
+    try {
+      const res = await callHost("saveProxy", proxy);
+      state.proxies = res.proxies;
+      $("proxyModal").style.display = "none";
+      renderProxies();
+      renderProfiles();
+      toast("Proxy saved", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("proxiesTbody").addEventListener("click", async (e) => {
+    const id = e.target.dataset.pxDelete;
+    if (!id) return;
+    const res = await callHost("deleteProxy", { id });
+    state.proxies = res.proxies;
+    renderProxies();
+    renderProfiles();
+  });
+
+  // Settings
+  $("btnBrowseEngine").addEventListener("click", async () => {
+    const res = await callHost("browseEngine");
+    if (res && res.path) $("sEnginePath").value = res.path;
+  });
+  $("btnSaveSettings").addEventListener("click", async () => {
+    const s = {
+      enginePath: $("sEnginePath").value.trim(),
+      defaultStartUrl: $("sDefaultStartUrl").value.trim(),
+      defaultTimezone: $("sDefaultTimezone").value.trim(),
+      defaultLanguage: $("sDefaultLanguage").value.trim(),
+      enableCdpPort: $("sEnableCdp").checked,
+      manifestUrl: $("sManifestUrl").value.trim(),
+      autoCheckUpdates: $("sAutoCheckUpdates").checked
+    };
+    try {
+      const res = await callHost("saveSettings", s);
+      state.settings = res.settings;
+      state.engineAvailable = res.engineAvailable;
+      state.resolvedEnginePath = res.resolvedEnginePath;
+      renderEngineStatus();
+      toast("Settings saved", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+  $("btnSaveFlowCost")?.addEventListener("click", async () => {
+    const cost = Math.max(0, Number($("sFlowVideoCost").value || 0));
+    try {
+      const r = await callHost("adminSaveSettings", { flowVideoCost: cost });
+      $("sFlowVideoCost").value = r.flowVideoCost;
+      $("flowCostStatusText").textContent = `Saved: ${r.flowVideoCost} credits / video`;
+      toast("Global Flow credit cost saved!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  // White-label branding
+  $("btnSaveBrand").addEventListener("click", async () => {
+    const updated = {
+      ...state.brand,
+      appName: $("bAppName").value.trim() || "AntiDetect",
+      shortName: $("bShortName").value.trim() || "AD",
+      tagline: $("bTagline").value.trim(),
+      planBadge: $("bPlanBadge").value.trim(),
+      appVersion: $("bVersion").value.trim() || "1.0.0",
+      dataFolderName: $("bDataFolder").value.trim() || "AntiDetect",
+      manifestUrl: $("bManifestUrl").value.trim(),
+      supportUrl: $("bSupportUrl").value.trim(),
+      websiteUrl: $("bWebsiteUrl").value.trim(),
+      accentColor: $("bAccentColor").value,
+      accentHover: $("bAccentHover").value,
+      bgPrimary: $("bBgPrimary").value,
+      bgSecondary: $("bBgSecondary").value,
+      bgSurface: $("bBgSurface").value,
+      borderColor: $("bBorderColor").value
+    };
+    try {
+      const res = await callHost("saveBrand", updated);
+      state.brand = res.brand;
+      state.logoDataUri = res.logoDataUri;
+      applyBrandTheme();
+      toast("Brand updated & applied!", "success");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnOpenBrandFolder").addEventListener("click", () => callHost("openFolder", { kind: "brand" }));
+  $("btnOpenProfilesFolder").addEventListener("click", () => callHost("openFolder", { kind: "profiles" }));
+  $("btnOpenRootFolder").addEventListener("click", () => callHost("openFolder", { kind: "root" }));
+  $("btnOpenEngineFolder").addEventListener("click", () => callHost("openFolder", { kind: "engine" }));
+  $("btnOpenRulesFolder").addEventListener("click", () => callHost("openFolder", { kind: "rules" }));
+  $("btnFixEngine").addEventListener("click", () => switchView("settings"));
+
+  $("btnApplyPolicies").addEventListener("click", async () => {
+    const allowedUrls = $("sAllowedUrls").value
+      .split(/\r?\n/)
+      .map((u) => u.trim())
+      .filter(Boolean);
+    const blockedUrls = $("sBlockedUrls").value
+      .split(/\r?\n/)
+      .map((u) => u.trim())
+      .filter(Boolean);
+    try {
+      const res = await callHost("applyPolicies", {
+        lockDevTools: $("sLockDevTools").checked,
+        blockExtensions: $("sBlockExtensions").checked,
+        allowedUrls,
+        blockedUrls,
+        defaultStartUrl: $("sDefaultStartUrl").value.trim()
+      });
+      state.settings = res.settings || state.settings;
+      state.policyStatus = res.policyStatus || state.policyStatus;
+      renderPolicyStatus();
+      toast(res.message || "Policies applied!", "success");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  let pendingUpdate = null;
+
+  async function runUpdateCheck(silent = false) {
+    try {
+      const res = await callHost("checkUpdates");
+      pendingUpdate = res;
+      if (res.hasAppUpdate || res.hasEngineUpdate) {
+        $("updateBanner").style.display = "flex";
+        const parts = [];
+        if (res.hasAppUpdate) parts.push(`App v${res.latestAppVersion}`);
+        if (res.hasEngineUpdate) parts.push(`Engine v${res.latestEngineVersion}`);
+        $("updateBannerTitle").textContent = "Update Available:";
+        $("updateBannerText").textContent = ` ${parts.join(" · ")}${res.releaseNotes ? " — " + res.releaseNotes : ""}`;
+      } else {
+        $("updateBanner").style.display = "none";
+      }
+      if (!silent || res.rulesUpdated) {
+        toast(res.message || "Up to date", res.rulesUpdated ? "success" : "info");
+      }
+    } catch (err) {
+      if (!silent) toast("Update check failed: " + err.message, "error");
+    }
+  }
+
+  $("btnCheckUpdates").addEventListener("click", () => runUpdateCheck(false));
+
+  async function triggerUpdateNow() {
+    if (!pendingUpdate) return;
+    $("btnRetryDownload").style.display = "none";
+    $("btnUpdateNow").disabled = true;
+    try {
+      if (pendingUpdate.hasEngineUpdate) {
+        const engRes = await callHost("downloadEngine");
+        state.engineAvailable = engRes.engineAvailable;
+        state.resolvedEnginePath = engRes.resolvedEnginePath;
+        renderEngineStatus();
+        toast(engRes.message || "Engine updated!", "success");
+      }
+      if (pendingUpdate.hasAppUpdate) {
+        const appRes = await callHost("applyAppUpdate");
+        toast(appRes.message || "Restarting...", "info");
+      } else {
+        $("updateBanner").style.display = "none";
+      }
+    } catch (err) {
+      $("progressBanner").style.display = "flex";
+      $("progressText").textContent = err.message;
+      $("btnRetryDownload").style.display = "inline-flex";
+      toast(err.message, "error");
+    } finally {
+      $("btnUpdateNow").disabled = false;
+    }
+  }
+
+  $("btnUpdateNow").addEventListener("click", triggerUpdateNow);
+  $("btnRetryDownload").addEventListener("click", triggerUpdateNow);
+
+  async function init() {
+    try {
+      const data = await callHost("getInitState");
+      state.brand = data.brand || {};
+      state.logoDataUri = data.logoDataUri || "";
+      state.settings = data.settings || {};
+      state.profiles = data.profiles || [];
+      state.proxies = data.proxies || [];
+      state.runningIds = new Set(data.runningIds || []);
+      state.engineAvailable = !!data.engineAvailable;
+      state.resolvedEnginePath = data.resolvedEnginePath || "";
+      state.storageRoot = data.storageRoot || "";
+      state.brandFilePath = data.brandFilePath || "";
+      state.policyStatus = data.policyStatus || {};
+      state.cloudAuth = data.cloudAuth || { authenticated: false };
+
+      applyBrandTheme();
+      renderEngineStatus();
+      renderProfiles();
+      renderProxies();
+      renderCloudAuth();
+      applyGates();
+
+      if (state.cloudAuth && state.cloudAuth.authenticated) {
+        callHost("cloudSyncPull").then((sync) => {
+          if (sync) {
+            state.profiles = sync.profiles || state.profiles;
+            state.proxies = sync.proxies || state.proxies;
+            if (sync.settings) state.settings = sync.settings;
+            if (sync.policyStatus) state.policyStatus = sync.policyStatus;
+            renderProfiles();
+            renderProxies();
+          }
+        }).catch(() => {});
+      }
+
+      if (state.engineAvailable && state.settings.autoCheckUpdates !== false && (state.settings.manifestUrl || state.brand.manifestUrl)) {
+        runUpdateCheck(true);
+      }
+    } catch (err) {
+      toast("Failed to load app state: " + err.message, "error");
+    }
+  }
+
+  init();
+})();

@@ -1,0 +1,757 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using AntiDetect.App.Models;
+using AntiDetect.App.Services;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace AntiDetect.App;
+
+public sealed class MainForm : Form
+{
+    private readonly BrandService _brandService;
+    private readonly StorageService _storage;
+    private readonly BrowserLauncher _launcher;
+    private readonly PolicyService _policyService;
+    private readonly UpdateService _updateService;
+    private readonly CookieService _cookieService;
+    private readonly CdpInjectorService _cdpInjector;
+    private readonly CloudSyncService _cloudSync;
+    private readonly WebView2 _webView;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true
+    };
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    public MainForm(BrandService brandService, StorageService storage, BrowserLauncher launcher, PolicyService policyService, UpdateService updateService, CookieService cookieService, CdpInjectorService cdpInjector, CloudSyncService cloudSync)
+    {
+        _brandService = brandService;
+        _storage = storage;
+        _launcher = launcher;
+        _policyService = policyService;
+        _updateService = updateService;
+        _cookieService = cookieService;
+        _cdpInjector = cdpInjector;
+        _cloudSync = cloudSync;
+
+        _updateService.ProgressChanged += (layer, percent, status) =>
+        {
+            if (IsDisposed) return;
+            try
+            {
+                BeginInvoke(() => PostEvent("updateProgress", new { layer, percent, status }));
+            }
+            catch { }
+        };
+
+        Text = $"{_brandService.Current.AppName} — {_brandService.Current.Tagline}";
+        Width = 1220;
+        Height = 740;
+        MinimumSize = new Size(960, 600);
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = ColorTranslator.FromHtml(_brandService.Current.BgPrimary);
+
+        try
+        {
+            var icoPath = Path.Combine(_brandService.BrandDirectory, "app.ico");
+            if (File.Exists(icoPath))
+                Icon = new Icon(icoPath);
+        }
+        catch { }
+
+        ApplyDarkTitleBar();
+
+        _webView = new WebView2
+        {
+            Dock = DockStyle.Fill,
+            DefaultBackgroundColor = ColorTranslator.FromHtml(_brandService.Current.BgPrimary)
+        };
+        Controls.Add(_webView);
+
+        _launcher.ProfileStateChanged += (profileId, running) =>
+        {
+            if (IsDisposed) return;
+            try
+            {
+                BeginInvoke(() => PostEvent("profileState", new { profileId, running }));
+            }
+            catch
+            {
+                // Ignore if window is closing
+            }
+        };
+
+        Load += async (_, _) => await InitializeWebViewAsync();
+        FormClosing += (_, _) => _launcher.StopAll();
+    }
+
+    private void ApplyDarkTitleBar()
+    {
+        try
+        {
+            int useDarkMode = 1;
+            DwmSetWindowAttribute(Handle, 20, ref useDarkMode, sizeof(int));
+        }
+        catch
+        {
+            // Ignore on older Windows builds
+        }
+    }
+
+    private async Task InitializeWebViewAsync()
+    {
+        try
+        {
+            var webViewDataDir = Path.Combine(_storage.TempDir, "webview2");
+            Directory.CreateDirectory(webViewDataDir);
+
+            var env = await CoreWebView2Environment.CreateAsync(null, webViewDataDir);
+            await _webView.EnsureCoreWebView2Async(env);
+
+            var settings = _webView.CoreWebView2.Settings;
+            settings.AreDefaultContextMenusEnabled = false;
+            settings.IsStatusBarEnabled = false;
+            settings.AreDevToolsEnabled = true;
+
+            var wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+            _webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                "app.local",
+                wwwroot,
+                CoreWebView2HostResourceAccessKind.Allow);
+
+            _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+            _webView.CoreWebView2.Navigate("https://app.local/index.html");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"WebView2 failed to initialize:\n{ex.Message}\n\nPlease make sure Microsoft Edge WebView2 Runtime is installed.",
+                _brandService.Current.AppName,
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        string? requestId = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("id", out var idEl))
+                requestId = idEl.GetString();
+
+            var action = root.GetProperty("action").GetString() ?? "";
+            var payload = root.TryGetProperty("payload", out var pEl) ? pEl.Clone() : default;
+
+            object? result = await HandleActionAsync(action, payload);
+            PostResponse(requestId, true, result, null);
+        }
+        catch (Exception ex)
+        {
+            PostResponse(requestId, false, null, ex.Message);
+        }
+    }
+
+    private async Task<object?> HandleActionAsync(string action, JsonElement payload)
+    {
+        switch (action)
+        {
+            case "getInitState":
+                return BuildState();
+
+            case "saveProfile":
+            {
+                var incoming = payload.Deserialize<BrowserProfile>(JsonOptions)
+                               ?? throw new InvalidOperationException("Invalid profile payload.");
+                var profiles = _storage.LoadProfiles();
+                var idx = profiles.FindIndex(p => p.Id == incoming.Id);
+                if (string.IsNullOrWhiteSpace(incoming.Id))
+                    incoming.Id = Guid.NewGuid().ToString("N")[..12];
+                if (incoming.Seed <= 0)
+                    incoming.Seed = Random.Shared.Next(10000, 999999999);
+
+                if (idx >= 0)
+                {
+                    incoming.CreatedAt = profiles[idx].CreatedAt;
+                    incoming.LastLaunchedAt = profiles[idx].LastLaunchedAt;
+                    profiles[idx] = incoming;
+                }
+                else
+                {
+                    incoming.CreatedAt = DateTime.UtcNow;
+                    profiles.Insert(0, incoming);
+                }
+                _storage.SaveProfiles(profiles);
+                if (_cloudSync.IsAuthenticated)
+                {
+                    _ = Task.Run(async () => { try { await _cloudSync.PushProfileAsync(incoming); } catch { } });
+                }
+                return new { profile = incoming, profiles };
+            }
+
+            case "deleteProfile":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                _launcher.Stop(id);
+                var profiles = _storage.LoadProfiles().Where(p => p.Id != id).ToList();
+                _storage.SaveProfiles(profiles);
+                _storage.DeleteProfileFolder(id);
+                if (_cloudSync.IsAuthenticated)
+                {
+                    _ = Task.Run(async () => { try { await _cloudSync.DeleteProfileRemoteAsync(id); } catch { } });
+                }
+                return new { profiles };
+            }
+
+            case "bulkDeleteProfiles":
+            {
+                var ids = payload.GetProperty("ids").Deserialize<List<string>>() ?? new List<string>();
+                var idSet = new HashSet<string>(ids);
+                foreach (var id in ids)
+                {
+                    _launcher.Stop(id);
+                    _storage.DeleteProfileFolder(id);
+                }
+                var profiles = _storage.LoadProfiles().Where(p => !idSet.Contains(p.Id)).ToList();
+                _storage.SaveProfiles(profiles);
+                return new { profiles };
+            }
+
+            case "duplicateProfile":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                var profiles = _storage.LoadProfiles();
+                var src = profiles.FirstOrDefault(p => p.Id == id)
+                          ?? throw new InvalidOperationException("Profile not found.");
+                var copy = new BrowserProfile
+                {
+                    Id = Guid.NewGuid().ToString("N")[..12],
+                    Name = $"{src.Name} (Copy)",
+                    Notes = src.Notes,
+                    Tags = new List<string>(src.Tags),
+                    Folder = src.Folder,
+                    Platform = src.Platform,
+                    PlatformVersion = src.PlatformVersion,
+                    BrowserBrand = src.BrowserBrand,
+                    CpuCores = src.CpuCores,
+                    Seed = Random.Shared.Next(10000, 999999999),
+                    Timezone = src.Timezone,
+                    Language = src.Language,
+                    Country = src.Country,
+                    StartUrl = src.StartUrl,
+                    ProxyId = src.ProxyId,
+                    ProxyOverride = src.ProxyOverride,
+                    CreatedAt = DateTime.UtcNow
+                };
+                profiles.Insert(0, copy);
+                _storage.SaveProfiles(profiles);
+                return new { profile = copy, profiles };
+            }
+
+            case "launchProfile":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                var appSettings = _storage.LoadSettings();
+
+                // 1. Pre-launch Hostinger connection check + fresh profile & cookie pull
+                if (_cloudSync.IsAuthenticated)
+                {
+                    var (connOk, connMsg) = await _cloudSync.TestConnectionAsync();
+                    if (!connOk)
+                        throw new InvalidOperationException(connMsg);
+
+                    try
+                    {
+                        var (_, _, _) = await _cloudSync.PullAllAsync();
+                    }
+                    catch (Exception ex)
+                    {
+                        throw new InvalidOperationException("Could not load fresh account data from server. Your IP address may be blocked or suspicious. Please restart your router, change your IP, or use a VPN and try again. (" + ex.Message + ")");
+                    }
+
+                    try
+                    {
+                        appSettings = await _cloudSync.FetchAndApplyGlobalPoliciesAsync(appSettings);
+                        _policyService.Apply(appSettings);
+                    }
+                    catch { }
+                }
+
+                var profiles = _storage.LoadProfiles();
+                var profile = profiles.FirstOrDefault(p => p.Id == id)
+                              ?? throw new InvalidOperationException("Profile not found.");
+                var proxies = _storage.LoadProxies();
+                var proxy = string.IsNullOrWhiteSpace(profile.ProxyId)
+                    ? null
+                    : proxies.FirstOrDefault(p => p.Id == profile.ProxyId);
+
+                if (_cloudSync.IsAuthenticated)
+                {
+                    try
+                    {
+                        var sharedBookmarks = await _cloudSync.ListBookmarksAsync();
+                        BrowserLauncher.ApplySharedBookmarks(_storage.GetProfileDataDir(profile.Id), sharedBookmarks);
+                    }
+                    catch { }
+                }
+
+                var (ok, message, debugPort) = _launcher.Launch(profile, proxy, appSettings);
+                if (!ok)
+                    throw new InvalidOperationException(message);
+
+                profile.DebugPort = debugPort;
+                profile.LastLaunchedAt = DateTime.UtcNow;
+                _storage.SaveProfiles(profiles);
+                return new { message, debugPort, running = true };
+            }
+
+            case "stopProfile":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                int syncedCookies = 0;
+                // Only Admin uploads Master Cookies to server; Users are Pull-Only to prevent accidental logout overwrite
+                if (_cloudSync.IsAuthenticated && _cloudSync.IsAdmin && _launcher.IsRunning(id))
+                {
+                    var profile = _storage.LoadProfiles().FirstOrDefault(p => p.Id == id);
+                    if (profile != null && profile.DebugPort > 0)
+                    {
+                        PostEvent("syncStatus", new { profileId = id, state = "syncing", message = $"Syncing \"{profile.Name}\" master cookies to server..." });
+                        try
+                        {
+                            await _cloudSync.PushProfileAsync(profile);
+                            var cookiesJson = await _cdpInjector.ExportCookiesAsync(profile.DebugPort);
+                            syncedCookies = await _cloudSync.UploadCookiesEncryptedAsync(id, cookiesJson);
+                            PostEvent("syncStatus", new { profileId = id, state = "done", message = $"Synced {syncedCookies} master cookies for \"{profile.Name}\" to server!" });
+                        }
+                        catch (Exception ex)
+                        {
+                            PostEvent("syncStatus", new { profileId = id, state = "error", message = $"Cloud sync failed: {ex.Message}" });
+                        }
+                    }
+                }
+                _launcher.Stop(id);
+                return new { running = false, syncedCookies };
+            }
+
+            case "saveProxy":
+            {
+                var incoming = payload.Deserialize<ProxyConfig>(JsonOptions)
+                               ?? throw new InvalidOperationException("Invalid proxy payload.");
+                if (string.IsNullOrWhiteSpace(incoming.Id))
+                    incoming.Id = Guid.NewGuid().ToString("N")[..12];
+                var proxies = _storage.LoadProxies();
+                var idx = proxies.FindIndex(p => p.Id == incoming.Id);
+                if (idx >= 0) proxies[idx] = incoming;
+                else proxies.Insert(0, incoming);
+                _storage.SaveProxies(proxies);
+                return new { proxy = incoming, proxies };
+            }
+
+            case "deleteProxy":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                var proxies = _storage.LoadProxies().Where(p => p.Id != id).ToList();
+                _storage.SaveProxies(proxies);
+                return new { proxies };
+            }
+
+            case "saveSettings":
+            {
+                var incoming = payload.Deserialize<AppSettings>(JsonOptions)
+                               ?? throw new InvalidOperationException("Invalid settings payload.");
+                _storage.SaveSettings(incoming);
+                return new
+                {
+                    settings = incoming,
+                    engineAvailable = _launcher.IsEngineAvailable(incoming),
+                    resolvedEnginePath = _launcher.ResolveEnginePath(incoming)
+                };
+            }
+
+            case "saveBrand":
+            {
+                var incoming = payload.Deserialize<BrandConfig>(JsonOptions)
+                               ?? throw new InvalidOperationException("Invalid brand payload.");
+                var saved = _brandService.SaveBrand(incoming);
+                Text = $"{saved.AppName} — {saved.Tagline}";
+                return new
+                {
+                    brand = saved,
+                    logoDataUri = _brandService.LogoDataUri
+                };
+            }
+
+            case "browseEngine":
+            {
+                using var dlg = new OpenFileDialog
+                {
+                    Title = "Select Fingerprint-Chromium chrome.exe",
+                    Filter = "Chrome Executable (chrome.exe)|chrome.exe|Executables (*.exe)|*.exe",
+                    CheckFileExists = true
+                };
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                    return new { path = dlg.FileName };
+                return new { path = (string?)null };
+            }
+
+            case "openFolder":
+            {
+                var kind = payload.TryGetProperty("kind", out var kEl) ? kEl.GetString() : "root";
+                string target = kind switch
+                {
+                    "profiles" => _storage.ProfilesDir,
+                    "engine" => _storage.EngineDir,
+                    "rules" => _storage.RulesDir,
+                    "brand" => _brandService.BrandDirectory,
+                    "profile" => _storage.GetProfileDataDir(payload.GetProperty("profileId").GetString() ?? ""),
+                    _ => _storage.RootDir
+                };
+                Directory.CreateDirectory(target);
+                Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
+                return new { opened = target };
+            }
+
+            case "openExternal":
+            {
+                var url = payload.GetProperty("url").GetString() ?? "";
+                if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                    url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                {
+                    Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+                }
+                return new { ok = true };
+            }
+
+            case "applyPolicies":
+            {
+                var incoming = payload.Deserialize<AppSettings>(JsonOptions) ?? _storage.LoadSettings();
+                var current = _storage.LoadSettings();
+                current.LockDevTools = incoming.LockDevTools;
+                current.BlockExtensions = incoming.BlockExtensions;
+                current.BlockedUrls = incoming.BlockedUrls ?? new List<string>();
+                current.AllowedUrls = incoming.AllowedUrls ?? new List<string>();
+                if (!string.IsNullOrWhiteSpace(incoming.DefaultStartUrl))
+                    current.DefaultStartUrl = incoming.DefaultStartUrl.Trim();
+                _storage.SaveSettings(current);
+
+                if (_cloudSync.IsAuthenticated && _cloudSync.IsAdmin)
+                {
+                    await _cloudSync.SaveGlobalPoliciesAsync(current);
+                }
+
+                var (ok, message) = _policyService.Apply(current);
+                return new
+                {
+                    ok = true,
+                    message = _cloudSync.IsAdmin
+                        ? (ok ? "Global policies saved to server & applied locally!" : "Global policies saved to server! (Local HKCU restricted, URL blocking still enforced via CDP.)")
+                        : message,
+                    policyStatus = _policyService.GetStatus(),
+                    settings = current
+                };
+            }
+
+            case "adminListUsers":
+            {
+                var users = await _cloudSync.AdminListUsersAsync();
+                return new { users };
+            }
+
+            case "adminCreateUser":
+            {
+                var email = payload.GetProperty("email").GetString() ?? "";
+                var password = payload.GetProperty("password").GetString() ?? "";
+                var displayName = payload.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "";
+                var role = payload.TryGetProperty("role", out var rEl) ? rEl.GetString() ?? "user" : "user";
+                var credits = payload.TryGetProperty("credits", out var crEl) ? crEl.GetInt32() : 100;
+                var genCost = payload.TryGetProperty("generationCost", out var gcEl) ? gcEl.GetInt32() : 10;
+                var assigned = payload.TryGetProperty("assignedProfileIds", out var apEl)
+                    ? apEl.Deserialize<List<string>>() ?? new List<string>()
+                    : new List<string>();
+                var created = await _cloudSync.AdminCreateUserAsync(email, password, displayName, role, assigned, credits, genCost);
+                var users = await _cloudSync.AdminListUsersAsync();
+                return new { user = created, users };
+            }
+
+            case "adminUpdateCredits":
+            {
+                var userId = payload.GetProperty("userId").GetInt32();
+                var credits = payload.GetProperty("credits").GetInt32();
+                var genCost = payload.GetProperty("generationCost").GetInt32();
+                await _cloudSync.AdminUpdateCreditsAsync(userId, credits, genCost);
+                var users = await _cloudSync.AdminListUsersAsync();
+                return new { ok = true, users };
+            }
+
+            case "adminGetSettings":
+            {
+                var flowVideoCost = await _cloudSync.AdminGetFlowVideoCostAsync();
+                return new { flowVideoCost };
+            }
+
+            case "adminSaveSettings":
+            {
+                var cost = payload.GetProperty("flowVideoCost").GetInt32();
+                var saved = await _cloudSync.AdminSaveFlowVideoCostAsync(cost);
+                return new { ok = true, flowVideoCost = saved };
+            }
+
+            case "listBookmarks":
+            {
+                var bookmarks = await _cloudSync.ListBookmarksAsync();
+                return new { bookmarks };
+            }
+
+            case "addBookmark":
+            {
+                var title = payload.TryGetProperty("title", out var tEl) ? tEl.GetString() ?? "" : "";
+                var url = payload.TryGetProperty("url", out var uEl) ? uEl.GetString() ?? "" : "";
+                await _cloudSync.AddBookmarkAsync(title, url);
+                var bookmarks = await _cloudSync.ListBookmarksAsync();
+                return new { ok = true, bookmarks };
+            }
+
+            case "deleteBookmark":
+            {
+                var id = payload.GetProperty("id").GetInt32();
+                await _cloudSync.DeleteBookmarkAsync(id);
+                var bookmarks = await _cloudSync.ListBookmarksAsync();
+                return new { ok = true, bookmarks };
+            }
+
+            case "testConnection":
+            {
+                var (ok, msg) = await _cloudSync.TestConnectionAsync();
+                return new { ok, message = msg };
+            }
+
+            case "getMyCredits":
+            {
+                var (credits, cost, unlimited) = await _cloudSync.GetMyCreditsAsync();
+                return new { credits, generationCost = cost, unlimited };
+            }
+
+            case "adminAssignProfiles":
+            {
+                var userId = payload.GetProperty("userId").GetInt32();
+                var assigned = payload.TryGetProperty("assignedProfileIds", out var apEl)
+                    ? apEl.Deserialize<List<string>>() ?? new List<string>()
+                    : new List<string>();
+                await _cloudSync.AdminAssignProfilesAsync(userId, assigned);
+                var users = await _cloudSync.AdminListUsersAsync();
+                return new { ok = true, users };
+            }
+
+            case "syncGlobalPolicies":
+            {
+                var current = _storage.LoadSettings();
+                if (_cloudSync.IsAuthenticated)
+                {
+                    current = await _cloudSync.FetchAndApplyGlobalPoliciesAsync(current);
+                    _policyService.Apply(current);
+                }
+                return new { settings = current, policyStatus = _policyService.GetStatus() };
+            }
+
+            case "checkUpdates":
+            {
+                var s = _storage.LoadSettings();
+                return await _updateService.CheckAsync(s);
+            }
+
+            case "downloadEngine":
+            {
+                var s = _storage.LoadSettings();
+                var (ok, message) = await _updateService.DownloadEngineAsync(s);
+                if (!ok) throw new InvalidOperationException(message);
+                return new
+                {
+                    ok = true,
+                    message,
+                    engineAvailable = _launcher.IsEngineAvailable(s),
+                    resolvedEnginePath = _launcher.ResolveEnginePath(s),
+                    engineVersion = _updateService.GetLocalEngineVersion()
+                };
+            }
+
+            case "importCookies":
+            {
+                var profileId = payload.GetProperty("profileId").GetString() ?? "";
+                var raw = payload.GetProperty("raw").GetString() ?? "";
+                var cookies = _cookieService.Parse(raw);
+                if (cookies.Count == 0)
+                    throw new InvalidOperationException("No valid cookies found. Use JSON (Cookie-Editor/Dolphin) or Netscape format.");
+
+                var profile = _storage.LoadProfiles().FirstOrDefault(p => p.Id == profileId);
+                if (profile != null && _launcher.IsRunning(profileId) && profile.DebugPort > 0)
+                {
+                    var injected = await _cdpInjector.ImportCookiesLiveAsync(profile.DebugPort, cookies);
+                    return new { count = injected, mode = "live", message = $"Imported {injected} cookies live into running browser!" };
+                }
+
+                var queued = _cookieService.SavePending(profileId, raw);
+                return new { count = queued, mode = "queued", message = $"Saved {queued} cookies — they will load automatically when you start this profile." };
+            }
+
+            case "exportCookies":
+            {
+                var profileId = payload.GetProperty("profileId").GetString() ?? "";
+                var profile = _storage.LoadProfiles().FirstOrDefault(p => p.Id == profileId)
+                              ?? throw new InvalidOperationException("Profile not found.");
+                if (!_launcher.IsRunning(profileId) || profile.DebugPort <= 0)
+                    throw new InvalidOperationException("Start the profile first to export its live cookies.");
+
+                var json = await _cdpInjector.ExportCookiesAsync(profile.DebugPort);
+                return new { json };
+            }
+
+            case "browseCookiesFile":
+            {
+                using var dlg = new OpenFileDialog
+                {
+                    Title = "Select Cookies File",
+                    Filter = "Cookie Files (*.json;*.txt)|*.json;*.txt|All Files (*.*)|*.*",
+                    CheckFileExists = true
+                };
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                    return new { content = File.ReadAllText(dlg.FileName), fileName = Path.GetFileName(dlg.FileName) };
+                return new { content = (string?)null };
+            }
+
+            case "cloudRegister":
+            {
+                var email = payload.GetProperty("email").GetString() ?? "";
+                var password = payload.GetProperty("password").GetString() ?? "";
+                var displayName = payload.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "";
+                var apiUrl = payload.TryGetProperty("apiUrl", out var au) ? au.GetString() : null;
+                var auth = await _cloudSync.RegisterAsync(email, password, displayName, apiUrl);
+                return new { auth };
+            }
+
+            case "cloudLogin":
+            {
+                var email = payload.GetProperty("email").GetString() ?? "";
+                var password = payload.GetProperty("password").GetString() ?? "";
+                var apiUrl = payload.TryGetProperty("apiUrl", out var au) ? au.GetString() : null;
+                return await _cloudSync.LoginAsync(email, password, apiUrl);
+            }
+
+            case "cloudVerify2fa":
+            {
+                var challenge = payload.GetProperty("challengeToken").GetString() ?? "";
+                var code = payload.GetProperty("code").GetString() ?? "";
+                var email = payload.GetProperty("email").GetString() ?? "";
+                var password = payload.GetProperty("password").GetString() ?? "";
+                var apiUrl = payload.TryGetProperty("apiUrl", out var au) ? au.GetString() : null;
+                return await _cloudSync.Verify2faLoginAsync(challenge, code, email, password, apiUrl);
+            }
+
+            case "cloudSetup2fa":
+                return await _cloudSync.Setup2faAsync();
+
+            case "cloudEnable2fa":
+            {
+                var code = payload.GetProperty("code").GetString() ?? "";
+                return new { auth = await _cloudSync.Enable2faAsync(code) };
+            }
+
+            case "cloudDisable2fa":
+            {
+                var code = payload.GetProperty("code").GetString() ?? "";
+                return new { auth = await _cloudSync.Disable2faAsync(code) };
+            }
+
+            case "cloudLogout":
+            {
+                _launcher.StopAll();
+                await _cloudSync.LogoutAsync();
+                return new { auth = _cloudSync.GetPublicStatus() };
+            }
+
+            case "cloudSyncPull":
+            {
+                var (profiles, proxies, cookiesSynced) = await _cloudSync.PullAllAsync();
+                var syncedSettings = _storage.LoadSettings();
+                try
+                {
+                    syncedSettings = await _cloudSync.FetchAndApplyGlobalPoliciesAsync(syncedSettings);
+                    _policyService.Apply(syncedSettings);
+                }
+                catch { }
+                return new
+                {
+                    profiles,
+                    proxies,
+                    settings = syncedSettings,
+                    policyStatus = _policyService.GetStatus(),
+                    cookiesSynced,
+                    message = $"Synced {profiles.Count} profiles, {proxies.Count} proxies, and {cookiesSynced} cookies!"
+                };
+            }
+
+            case "cloudPushAll":
+            {
+                var profiles = _storage.LoadProfiles();
+                var proxies = _storage.LoadProxies();
+                foreach (var px in proxies) await _cloudSync.PushProxyAsync(px);
+                foreach (var p in profiles) await _cloudSync.PushProfileAsync(p);
+                return new { ok = true, message = $"Uploaded {profiles.Count} profiles and {proxies.Count} proxies to cloud!" };
+            }
+
+            case "applyAppUpdate":
+            {
+                var s = _storage.LoadSettings();
+                var (ok, message) = await _updateService.StageAppUpdateAndRestartAsync(s);
+                if (!ok) throw new InvalidOperationException(message);
+                _launcher.StopAll();
+                BeginInvoke(() => Application.Exit());
+                return new { ok = true, message };
+            }
+
+            default:
+                throw new InvalidOperationException($"Unknown action: {action}");
+        }
+    }
+
+    private object BuildState()
+    {
+        var settings = _storage.LoadSettings();
+        return new
+        {
+            brand = _brandService.Current,
+            logoDataUri = _brandService.LogoDataUri,
+            settings,
+            profiles = _storage.LoadProfiles(),
+            proxies = _storage.LoadProxies(),
+            runningIds = _launcher.GetRunningProfileIds(),
+            engineAvailable = _launcher.IsEngineAvailable(settings),
+            resolvedEnginePath = _launcher.ResolveEnginePath(settings),
+            storageRoot = _storage.RootDir,
+            brandFilePath = _brandService.BrandFilePath,
+            policyStatus = _policyService.GetStatus(),
+            engineVersion = _updateService.GetLocalEngineVersion(),
+            rulesVersion = _updateService.GetLocalRulesVersion(),
+            cloudAuth = _cloudSync.GetPublicStatus()
+        };
+    }
+
+    private void PostResponse(string? id, bool ok, object? data, string? error)
+    {
+        var json = JsonSerializer.Serialize(new { type = "response", id, ok, data, error }, JsonOptions);
+        _webView.CoreWebView2?.PostWebMessageAsJson(json);
+    }
+
+    private void PostEvent(string eventName, object data)
+    {
+        var json = JsonSerializer.Serialize(new { type = "event", name = eventName, data }, JsonOptions);
+        _webView.CoreWebView2?.PostWebMessageAsJson(json);
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "appVersion": "1.0.0",
+  "appUrl": "https://updates.yourdomain.com/app-1.0.0.zip",
+  "appSha256": "PUT_SHA256_HERE",
+  "engineVersion": "148.0.7778.215",
+  "engineUrl": "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
+  "engineSha256": "",
+  "rulesVersion": "1",
+  "rulesUrl": "https://updates.yourdomain.com/rules-1.zip",
+  "rulesSha256": "",
+  "releaseNotes": "Initial release"
+}

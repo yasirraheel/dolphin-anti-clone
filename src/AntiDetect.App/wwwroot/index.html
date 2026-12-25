@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AntiDetect</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- MANDATORY FULL-SCREEN GATE 1: FIRST-RUN ENGINE SETUP -->
+  <div class="gate-overlay" id="engineSetupGate" style="display:none">
+    <div class="gate-card">
+      <div class="gate-brand">
+        <div class="brand-logo" id="gateLogo1"></div>
+        <h2 id="gateTitle1">AntiDetect</h2>
+      </div>
+      <h3>First-Time Setup Required</h3>
+      <p class="muted" id="setupGateDesc">Download the isolated browser engine once to get started. Your download supports automatic resume if your internet disconnects.</p>
+      <div class="progress-track" style="margin:14px 0 6px;">
+        <div class="progress-fill" id="setupProgressFill"></div>
+      </div>
+      <div class="progress-row" style="margin-bottom:16px;">
+        <span id="setupProgressText">Ready to download (~181 MB)</span>
+        <span id="setupProgressPct">0%</span>
+      </div>
+      <button class="btn btn-primary" style="width:100%;height:36px;" id="btnGateDownloadEngine">Download Engine</button>
+    </div>
+  </div>
+
+  <!-- MANDATORY FULL-SCREEN GATE 2: SIGN IN ONLY (NO SIGN UP) -->
+  <div class="gate-overlay" id="loginGate" style="display:none">
+    <div class="gate-card">
+      <div class="gate-brand">
+        <div class="brand-logo" id="gateLogo2"></div>
+        <div>
+          <h2 id="gateTitle2">AntiDetect</h2>
+          <div class="muted" style="font-size:11px;">Sign in to access your browser profiles</div>
+        </div>
+      </div>
+      <label style="margin-top:14px;">Email
+        <input type="text" id="gateEmail" placeholder="you@company.com" autocomplete="username" />
+      </label>
+      <label style="margin-top:10px;">Password
+        <input type="password" id="gatePassword" placeholder="Enter your password" autocomplete="current-password" />
+      </label>
+      <div id="gate2faBox" style="display:none;margin-top:10px;">
+        <label>6-digit Authenticator Code (2FA)
+          <input type="text" id="gate2faCode" placeholder="123456" maxlength="6" />
+        </label>
+      </div>
+      <div class="muted" id="gateError" style="color:#f87171;margin-top:10px;min-height:16px;"></div>
+      <button class="btn btn-primary" style="width:100%;height:36px;margin-top:8px;" id="btnGateLogin">Sign in</button>
+      <button class="btn btn-primary" style="width:100%;height:36px;margin-top:8px;display:none;" id="btnGateVerify2fa">Verify 2FA &amp; Sign in</button>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Left Sidebar (Dolphin Anty style) -->
+    <aside class="sidebar">
+      <div class="brand-header">
+        <div class="brand-logo" id="brandLogo"></div>
+        <div class="brand-meta">
+          <div class="brand-name-row">
+            <span class="brand-name" id="brandName">AntiDetect</span>
+            <span class="plan-badge" id="planBadge">PRO</span>
+          </div>
+          <span class="brand-version" id="brandVersion">v1.0.0</span>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item" data-view="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-item active" data-view="browsers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>
+          <span>Accounts</span>
+          <span class="nav-count" id="navProfileCount">0</span>
+        </button>
+        <button class="nav-item admin-only" data-view="proxies">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+          <span>Proxies</span>
+          <span class="nav-count" id="navProxyCount">0</span>
+        </button>
+        <button class="nav-item admin-only" data-view="users">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Users</span>
+        </button>
+        <button class="nav-item admin-only" data-view="bookmarks">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
+          <span>Bookmarks</span>
+        </button>
+        <button class="nav-item" data-view="account">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span id="navAccountLabel">Cloud Sync</span>
+        </button>
+        <button class="nav-item admin-only" data-view="branding">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4L4.2 8.7l5.4-.8L12 3z"/></svg>
+          <span>White-Label</span>
+        </button>
+        <button class="nav-item admin-only" data-view="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="engine-pill" id="engineStatusPill" title="Browser engine status">
+          <span class="dot"></span>
+          <span id="engineStatusText">Checking engine...</span>
+        </div>
+        <button class="sidebar-action" id="btnCheckUpdates">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span>Check updates</span>
+        </button>
+        <button class="sidebar-action" id="btnSidebarLogout" style="color:#f87171;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Sign out</span>
+        </button>
+        <div class="powered-by" id="poweredByText" style="display:none"></div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-area">
+      <!-- Global Topbar Actions (visible on EVERY tab) -->
+      <div class="global-topbar-actions" id="globalTopActions" style="display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:10px 24px;border-bottom:1px solid var(--border-subtle);background:var(--bg-secondary);">
+        <button class="btn btn-sm btn-primary" id="btnGlobalSync">Sync Now</button>
+        <button class="btn btn-sm btn-outline" id="btnGlobalLogout">Sign out</button>
+      </div>
+
+      <!-- Top Update Banner (Phase 3) -->
+      <div class="banner update-banner" id="updateBanner" style="display:none">
+        <div>
+          <strong id="updateBannerTitle">Update available</strong>
+          <span id="updateBannerText"></span>
+        </div>
+        <button class="btn btn-sm btn-primary" id="btnUpdateNow">Update Now</button>
+      </div>
+
+      <!-- Download Progress Banner -->
+      <div class="banner progress-banner" id="progressBanner" style="display:none">
+        <div class="progress-row">
+          <span id="progressText">Downloading...</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="progressPct">0%</span>
+            <button class="btn btn-sm btn-primary" id="btnRetryDownload" style="display:none">Resume</button>
+          </div>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      </div>
+
+      <!-- Engine Missing Banner -->
+      <div class="banner warning-banner" id="engineBanner" style="display:none">
+        <div>
+          <strong>Engine not found:</strong>
+          <span id="engineBannerPath"></span>
+        </div>
+        <button class="btn btn-sm btn-outline" id="btnFixEngine">Configure Path</button>
+      </div>
+
+      <!-- VIEW: DASHBOARD -->
+      <section class="view" id="view-dashboard">
+        <header class="topbar">
+          <h1>Dashboard</h1>
+        </header>
+        <div class="card-grid">
+          <div class="panel-card">
+            <h3>Your Account</h3>
+            <div id="dashUserDetails" class="muted" style="line-height:1.7;">Loading...</div>
+          </div>
+          <div class="panel-card">
+            <h3>Credits</h3>
+            <div id="dashCreditsVal" style="font-size:28px;font-weight:700;color:#fff;margin:6px 0;">...</div>
+            <div id="dashCreditsSub" class="muted">Checking balance...</div>
+          </div>
+          <div class="panel-card">
+            <h3>Server Connection</h3>
+            <div id="dashConnStatus" class="muted" style="line-height:1.6;margin-bottom:12px;">Click Test Connection to check if your IP can reach the server.</div>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-primary" id="btnTestConnection" style="height:36px;padding:0 16px;background:#2b7fff;color:#fff;border:1px solid #60a5fa;font-weight:600;">Test Connection</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel-card" style="margin:0 24px 24px;">
+          <h3>Assigned Accounts</h3>
+          <div id="dashAccountsList" class="muted" style="margin-top:8px;">Loading accounts...</div>
+        </div>
+      </section>
+
+      <!-- VIEW: ACCOUNTS (formerly Browsers) -->
+      <section class="view active" id="view-browsers">
+        <header class="topbar">
+          <div class="topbar-left">
+            <h1>Accounts</h1>
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+              <input type="text" id="searchInput" placeholder="Search profiles, tags, notes..." />
+            </div>
+            <select id="statusFilter" class="select-input">
+              <option value="all">All statuses</option>
+              <option value="running">Running</option>
+              <option value="ready">Ready</option>
+            </select>
+          </div>
+          <div class="topbar-right">
+            <button class="btn btn-ghost admin-only" id="btnOpenProfilesFolder" title="Open profiles folder">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+            </button>
+            <button class="btn btn-primary admin-only" id="btnCreateProfile">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Create profile</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Bulk Action Bar -->
+        <div class="bulk-bar" id="bulkBar" style="display:none">
+          <span><strong id="bulkCount">0</strong> selected</span>
+          <div class="bulk-actions">
+            <button class="btn btn-sm btn-outline" id="btnBulkStart">Start selected</button>
+            <button class="btn btn-sm btn-outline" id="btnBulkStop">Stop selected</button>
+            <button class="btn btn-sm btn-danger" id="btnBulkDelete">Delete</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-check"><input type="checkbox" id="checkAll" /></th>
+                <th>Name</th>
+                <th>Status</th>
+                <th>Proxy</th>
+                <th>Tags</th>
+                <th>Notes</th>
+                <th>Locale</th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="profilesTbody"></tbody>
+          </table>
+          <div class="empty-state" id="profilesEmpty" style="display:none">
+            <div class="empty-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>
+            </div>
+            <h3>No browser profiles yet</h3>
+            <p>Create your first isolated profile with custom proxy, timezone, and fingerprint seed.</p>
+            <button class="btn btn-primary" id="btnEmptyCreate">+ Create profile</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: PROXIES -->
+      <section class="view" id="view-proxies">
+        <header class="topbar">
+          <div class="topbar-left">
+            <h1>Proxies</h1>
+          </div>
+          <div class="topbar-right">
+            <button class="btn btn-primary" id="btnAddProxy">+ Add proxy</button>
+          </div>
+        </header>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Protocol</th>
+                <th>Host : Port</th>
+                <th>Auth</th>
+                <th>Country</th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="proxiesTbody"></tbody>
+          </table>
+          <div class="empty-state" id="proxiesEmpty" style="display:none">
+            <h3>No proxies added</h3>
+            <p>Save HTTP, HTTPS, or SOCKS5 proxies and assign them to any browser profile.</p>
+            <button class="btn btn-primary" id="btnEmptyAddProxy">+ Add proxy</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: ADMIN USERS MANAGEMENT -->
+      <section class="view" id="view-users">
+        <header class="topbar">
+          <h1>Users (Admin)</h1>
+        </header>
+        <div class="card-grid">
+          <div class="panel-card">
+            <h3>Create User Account</h3>
+            <p class="muted">Public sign-up is disabled. Only admins can create accounts.</p>
+            <label>Display Name<input type="text" id="uDisplayName" placeholder="Client name" /></label>
+            <label>Email<input type="text" id="uEmail" placeholder="client@example.com" /></label>
+            <label>Password<input type="password" id="uPassword" placeholder="Minimum 6 characters" /></label>
+            <label>Role
+              <select id="uRole" class="select-input full">
+                <option value="user">User (Launch assigned browsers only)</option>
+                <option value="admin">Admin (Full access + Global Policies)</option>
+              </select>
+            </label>
+            <div class="form-grid">
+              <label>Credits (-1 = Unlimited)<input type="number" id="uCredits" value="100" /></label>
+              <label>Cost / Generation<input type="number" id="uGenCost" value="10" min="0" /></label>
+            </div>
+            <label>Assign Browser Profiles
+              <div id="uAssignProfilesBox" class="info-box" style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto;"></div>
+            </label>
+            <button class="btn btn-primary" id="btnAdminCreateUser">Create User</button>
+          </div>
+          <div class="panel-card">
+            <h3>Registered Accounts</h3>
+            <div id="adminUsersList" class="muted">Loading...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: BOOKMARKS -->
+      <section class="view" id="view-bookmarks">
+        <header class="topbar"><h1>Shared Bookmarks</h1></header>
+        <div class="card-grid">
+          <div class="panel-card">
+            <h3>Add Global Bookmark</h3>
+            <p class="muted">Every bookmark added here automatically appears on the bookmarks bar of <strong>all profiles</strong> when launched.</p>
+            <label>Title<input type="text" id="bmTitle" placeholder="Google Flow" /></label>
+            <label>URL<input type="text" id="bmUrl" placeholder="https://flow.google.com" /></label>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnAddBookmark">+ Add Bookmark</button>
+            </div>
+          </div>
+          <div class="panel-card">
+            <h3>Active Bookmarks Bar</h3>
+            <div id="bookmarksList" class="muted">Loading bookmarks...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: CLOUD ACCOUNT / SYNC -->
+      <section class="view" id="view-account">
+        <header class="topbar">
+          <h1>Cloud Account &amp; Sync</h1>
+          <div class="topbar-right" id="cloudTopActions" style="display:none"></div>
+        </header>
+
+        <!-- Signed Out Card -->
+        <div class="card-grid" id="cloudAuthCard">
+          <div class="panel-card" style="max-width:440px;">
+            <h3>Sign in / Create Account</h3>
+            <p class="muted">Sync profiles, proxies, and AES-256 encrypted cookies across all your PCs.</p>
+            <label>Server URL
+              <input type="text" id="cApiUrl" placeholder="https://antidetect.previewforge.online" />
+            </label>
+            <label>Display Name (for Sign Up)
+              <input type="text" id="cDisplayName" placeholder="Your name" />
+            </label>
+            <label>Email
+              <input type="text" id="cEmail" placeholder="you@example.com" />
+            </label>
+            <label>Password
+              <input type="password" id="cPassword" placeholder="Minimum 6 characters" />
+            </label>
+            <div id="c2faBox" style="display:none">
+              <label>6-digit Authenticator Code (2FA)
+                <input type="text" id="c2faCode" placeholder="123456" maxlength="6" />
+              </label>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnCloudLogin">Sign in</button>
+              <button class="btn btn-outline" id="btnCloudRegister">Create Account</button>
+              <button class="btn btn-primary" id="btnCloudVerify2fa" style="display:none">Verify 2FA</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Signed In Card -->
+        <div class="card-grid" id="cloudSignedInCard" style="display:none">
+          <div class="panel-card">
+            <h3>Active Session</h3>
+            <div class="info-box">
+              <div><strong>Email:</strong> <span id="cUserEmail"></span></div>
+              <div><strong>Server:</strong> <span id="cUserServer"></span></div>
+              <div><strong>2FA Status:</strong> <span id="cUser2faStatus"></span></div>
+            </div>
+            <p class="muted">Cookies are encrypted locally with <strong>AES-256-GCM</strong> before upload. Stopping a profile automatically syncs its cookies to the server.</p>
+          </div>
+          <div class="panel-card">
+            <h3>Two-Factor Authentication (2FA)</h3>
+            <p class="muted">Protect your cloud profiles with Google Authenticator or Authy (TOTP).</p>
+            <div id="c2faSetupArea" style="display:none">
+              <div class="info-box" style="display:flex;align-items:center;gap:14px;">
+                <img id="c2faQrImg" alt="2FA QR Code" style="width:140px;height:140px;border-radius:6px;background:#fff;padding:6px;flex-shrink:0;" />
+                <div style="min-width:0;">
+                  <strong>Scan with Google Authenticator / Authy</strong>
+                  <div class="muted" style="margin:6px 0 4px;">Or enter this key manually:</div>
+                  <div id="c2faSecret" style="font-family:Consolas,monospace;font-size:11.5px;color:#fff;user-select:text;word-break:break-all;"></div>
+                </div>
+              </div>
+            </div>
+            <label>6-digit Authenticator Code
+              <input type="text" id="cManage2faCode" placeholder="123456" maxlength="6" />
+            </label>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-outline" id="btnSetup2fa">Generate 2FA Key</button>
+              <button class="btn btn-sm btn-primary" id="btnEnable2fa">Enable 2FA</button>
+              <button class="btn btn-sm btn-stop" id="btnDisable2fa">Disable 2FA</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: WHITE-LABEL BRANDING -->
+      <section class="view" id="view-branding">
+        <header class="topbar">
+          <h1>White-Label Branding</h1>
+          <div class="topbar-right">
+            <button class="btn btn-outline" id="btnOpenBrandFolder">Open brand folder</button>
+            <button class="btn btn-primary" id="btnSaveBrand">Save &amp; Apply</button>
+          </div>
+        </header>
+        <div class="card-grid">
+          <div class="panel-card">
+            <h3>Identity &amp; Naming</h3>
+            <p class="muted">Editing these values updates <code>brand/brand.json</code> and rebrands the entire app immediately.</p>
+            <div class="form-grid">
+              <label>App Name<input type="text" id="bAppName" /></label>
+              <label>Short Name / Initials<input type="text" id="bShortName" /></label>
+              <label>Tagline<input type="text" id="bTagline" /></label>
+              <label>Plan Badge<input type="text" id="bPlanBadge" /></label>
+              <label>App Version<input type="text" id="bVersion" /></label>
+              <label>Data Folder (%LOCALAPPDATA%\...)<input type="text" id="bDataFolder" /></label>
+              <label class="span-2">Remote Manifest URL (for Phase 3 Auto-Update)<input type="text" id="bManifestUrl" placeholder="https://your-server.com/manifest.json" /></label>
+              <label>Support URL<input type="text" id="bSupportUrl" /></label>
+              <label>Website URL<input type="text" id="bWebsiteUrl" /></label>
+            </div>
+          </div>
+          <div class="panel-card">
+            <h3>Theme Colors</h3>
+            <p class="muted">Instant dynamic theme variables — zero rebuild needed for visual rebranding.</p>
+            <div class="form-grid">
+              <label>Accent Color<input type="color" id="bAccentColor" /></label>
+              <label>Accent Hover<input type="color" id="bAccentHover" /></label>
+              <label>Background Primary<input type="color" id="bBgPrimary" /></label>
+              <label>Background Secondary<input type="color" id="bBgSecondary" /></label>
+              <label>Surface / Card<input type="color" id="bBgSurface" /></label>
+              <label>Border Color<input type="color" id="bBorderColor" /></label>
+            </div>
+            <div class="info-box">
+              <strong>File path:</strong> <span id="brandFilePathText"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SETTINGS -->
+      <section class="view" id="view-settings">
+        <header class="topbar">
+          <h1>Settings</h1>
+          <div class="topbar-right">
+            <button class="btn btn-primary" id="btnSaveSettings">Save settings</button>
+          </div>
+        </header>
+        <div class="card-grid">
+          <div class="panel-card">
+            <h3>Browser Engine</h3>
+            <p class="muted">Uses prebuilt Fingerprint-Chromium portable binary (no Chromium recompilation).</p>
+            <label>Engine executable (chrome.exe)
+              <div class="input-group">
+                <input type="text" id="sEnginePath" placeholder="G:\FingerprintChromium\chrome.exe" />
+                <button class="btn btn-outline" id="btnBrowseEngine">Browse</button>
+              </div>
+            </label>
+            <label>Default Start URL<input type="text" id="sDefaultStartUrl" /></label>
+            <div class="form-grid">
+              <label>Default Timezone<input type="text" id="sDefaultTimezone" /></label>
+              <label>Default Language<input type="text" id="sDefaultLanguage" /></label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="sEnableCdp" />
+              <span>Enable CDP debugging port (required for Phase 2 injection)</span>
+            </label>
+          </div>
+          <div class="panel-card">
+            <h3>Storage &amp; Auto-Update</h3>
+            <label>Manifest URL<input type="text" id="sManifestUrl" placeholder="https://.../manifest.json" /></label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="sAutoCheckUpdates" />
+              <span>Check for updates on launch</span>
+            </label>
+            <div class="info-box">
+              <strong>Data Root:</strong> <span id="storageRootText"></span>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-outline" id="btnOpenRootFolder">Open Data Root</button>
+              <button class="btn btn-sm btn-outline" id="btnOpenEngineFolder">Open Engine Folder</button>
+              <button class="btn btn-sm btn-outline" id="btnOpenRulesFolder">Open Rules Folder</button>
+            </div>
+          </div>
+          <div class="panel-card">
+            <h3>Flow Credits (Global Setting)</h3>
+            <p class="muted">Applies across all users (and Admin when Admin credits are set to a finite number instead of <code>-1</code>).</p>
+            <label>Credits per Flow Video Generation
+              <input type="number" id="sFlowVideoCost" min="0" value="10" />
+            </label>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-primary" id="btnSaveFlowCost">Save Credit Cost</button>
+              <span class="muted" id="flowCostStatusText" style="align-self:center;"></span>
+            </div>
+          </div>
+          <div class="panel-card">
+            <h3>Security &amp; Enterprise Policies (Phase 2)</h3>
+            <p class="muted">Applies under <code>HKCU\Software\Policies\Chromium</code> (no Admin required, does not affect regular Google Chrome).</p>
+            <label class="checkbox-row">
+              <input type="checkbox" id="sLockDevTools" />
+              <span>Disable DevTools / F12 / Inspect (<code>DeveloperToolsAvailability: 2</code>)</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="sBlockExtensions" />
+              <span>Block unauthorized extensions (<code>ExtensionInstallBlocklist: ["*"]</code>)</span>
+            </label>
+            <label>Allowed Domains / URLs — Whitelist Mode (one per line)
+              <textarea id="sAllowedUrls" rows="3" placeholder="labs.google&#10;google.com&#10;accounts.google.com"></textarea>
+              <span class="muted" style="font-size:11px;">If non-empty, ONLY these domains (including all subdomains &amp; paths) are allowed. Everything else is automatically blocked!</span>
+            </label>
+            <label>Blocked URLs (one per line, optional)
+              <textarea id="sBlockedUrls" rows="3" placeholder="chrome://extensions&#10;chrome://flags"></textarea>
+            </label>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-primary" id="btnApplyPolicies">Apply Policies</button>
+              <span class="muted" id="policyStatusText" style="align-self:center;"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Create / Edit Profile Drawer -->
+  <div class="modal-backdrop" id="profileModal" style="display:none">
+    <div class="drawer">
+      <div class="drawer-header">
+        <h2 id="profileModalTitle">Create Profile</h2>
+        <button class="icon-btn" id="btnCloseProfileModal">&times;</button>
+      </div>
+      <div class="drawer-body">
+        <input type="hidden" id="pId" />
+        <div class="form-grid">
+          <label class="span-2">Profile Name<input type="text" id="pName" placeholder="e.g. Client US #01" /></label>
+          <label>Platform
+            <select id="pPlatform" class="select-input full">
+              <option value="windows">Windows</option>
+              <option value="macos">macOS</option>
+              <option value="linux">Linux</option>
+            </select>
+          </label>
+          <label>Browser Brand
+            <select id="pBrand" class="select-input full">
+              <option value="Chrome">Chrome</option>
+              <option value="Edge">Edge</option>
+              <option value="Opera">Opera</option>
+              <option value="Vivaldi">Vivaldi</option>
+            </select>
+          </label>
+          <label>Saved Proxy
+            <select id="pProxyId" class="select-input full"></select>
+          </label>
+          <label>Proxy Override (optional)
+            <input type="text" id="pProxyOverride" placeholder="http://1.2.3.4:8080" />
+          </label>
+          <label>Timezone<input type="text" id="pTimezone" placeholder="America/New_York" /></label>
+          <label>Language<input type="text" id="pLanguage" placeholder="en-US" /></label>
+          <label>Country<input type="text" id="pCountry" placeholder="US" /></label>
+          <label>CPU Cores<input type="number" id="pCpuCores" min="2" max="32" value="8" /></label>
+          <label class="span-2">Fingerprint Seed
+            <div class="input-group">
+              <input type="number" id="pSeed" />
+              <button type="button" class="btn btn-outline" id="btnRandomSeed">Randomize</button>
+            </div>
+          </label>
+          <label class="span-2">Start URL<input type="text" id="pStartUrl" placeholder="https://labs.google/fx/tools/flow" /></label>
+          <label class="span-2">Allowed Domains / URLs (one per line — leaves others blocked)
+            <textarea id="pAllowedUrls" rows="3" placeholder="labs.google&#10;google.com&#10;accounts.google.com"></textarea>
+            <span class="muted" style="font-size:11px;">Main domain allow karne se uske tamam subdomains aur sub-URLs automatically allowed ho jayenge. Baqi sab websites blocked!</span>
+          </label>
+          <label class="span-2">Tags (comma separated)<input type="text" id="pTags" placeholder="fb, agency, vip" /></label>
+          <label class="span-2">Notes<textarea id="pNotes" rows="2" placeholder="Account notes..."></textarea></label>
+          <div class="span-2 cookies-box">
+            <div class="cookies-header">
+              <span class="cookies-title">Cookies (JSON / Netscape)</span>
+              <div class="btn-row">
+                <button type="button" class="btn btn-sm btn-outline" id="btnLoadCookiesFile">Load file</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnImportCookiesLive">Import now</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnExportCookies">Export</button>
+              </div>
+            </div>
+            <textarea id="pCookies" rows="4" placeholder='Paste JSON cookies (Cookie-Editor / Dolphin Anty) or Netscape format...'></textarea>
+            <div class="muted" id="pCookiesHint">Queued cookies auto-import when the profile starts (or immediately if running).</div>
+          </div>
+        </div>
+      </div>
+      <div class="drawer-footer">
+        <button class="btn btn-ghost" id="btnCancelProfile">Cancel</button>
+        <button class="btn btn-primary" id="btnSaveProfile">Save Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Proxy Modal -->
+  <div class="modal-backdrop" id="proxyModal" style="display:none">
+    <div class="modal-card">
+      <div class="drawer-header">
+        <h2>Add Proxy</h2>
+        <button class="icon-btn" id="btnCloseProxyModal">&times;</button>
+      </div>
+      <div class="drawer-body">
+        <input type="hidden" id="pxId" />
+        <div class="form-grid">
+          <label class="span-2">Name<input type="text" id="pxName" placeholder="e.g. US Residential #1" /></label>
+          <label>Protocol
+            <select id="pxProtocol" class="select-input full">
+              <option value="http">HTTP</option>
+              <option value="https">HTTPS</option>
+              <option value="socks5">SOCKS5</option>
+            </select>
+          </label>
+          <label>Country<input type="text" id="pxCountry" placeholder="US" /></label>
+          <label>Host / IP<input type="text" id="pxHost" placeholder="123.45.67.89" /></label>
+          <label>Port<input type="number" id="pxPort" value="8080" /></label>
+          <label>Username<input type="text" id="pxUser" /></label>
+          <label>Password<input type="password" id="pxPass" /></label>
+        </div>
+      </div>
+      <div class="drawer-footer">
+        <button class="btn btn-ghost" id="btnCancelProxy">Cancel</button>
+        <button class="btn btn-primary" id="btnSaveProxy">Save Proxy</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="app.js"></script>
+</body>
+</html>

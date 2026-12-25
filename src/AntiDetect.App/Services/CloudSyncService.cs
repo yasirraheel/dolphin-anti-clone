@@ -1,0 +1,650 @@
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using AntiDetect.App.Models;
+
+namespace AntiDetect.App.Services;
+
+public sealed class AuthSession
+{
+    [JsonPropertyName("apiBaseUrl")]
+    public string ApiBaseUrl { get; set; } = "";
+
+    [JsonPropertyName("token")]
+    public string Token { get; set; } = "";
+
+    [JsonPropertyName("email")]
+    public string Email { get; set; } = "";
+
+    [JsonPropertyName("displayName")]
+    public string DisplayName { get; set; } = "";
+
+    [JsonPropertyName("totpEnabled")]
+    public bool TotpEnabled { get; set; }
+
+    [JsonPropertyName("role")]
+    public string Role { get; set; } = "user";
+
+    [JsonPropertyName("encKeyB64")]
+    public string EncKeyB64 { get; set; } = "";
+}
+
+/// <summary>
+/// Connects AntiDetect desktop app to the PHP + MySQL cloud backend:
+///  - Register / Login / 2FA (TOTP)
+///  - Profile & Proxy sync
+///  - Client-side AES-256-GCM encrypted cookie sync (server never sees plain cookies!)
+/// </summary>
+public sealed class CloudSyncService
+{
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(25) };
+    private readonly StorageService _storage;
+    private readonly BrandService _brand;
+    private readonly CookieService _cookies;
+
+    private string SessionFile => Path.Combine(_storage.DataDir, "auth.json");
+    public AuthSession? Session { get; private set; }
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true
+    };
+
+    public CloudSyncService(StorageService storage, BrandService brand, CookieService cookies)
+    {
+        _storage = storage;
+        _brand = brand;
+        _cookies = cookies;
+        Session = LoadSession();
+    }
+
+    public string ApiBaseUrl =>
+        (!string.IsNullOrWhiteSpace(Session?.ApiBaseUrl) ? Session.ApiBaseUrl : _brand.Current.ApiBaseUrl)
+        .TrimEnd('/');
+
+    public bool IsAuthenticated => Session != null && !string.IsNullOrWhiteSpace(Session.Token);
+
+    public object GetPublicStatus() => new
+    {
+        authenticated = IsAuthenticated,
+        apiBaseUrl = ApiBaseUrl,
+        email = Session?.Email ?? "",
+        displayName = Session?.DisplayName ?? "",
+        totpEnabled = Session?.TotpEnabled ?? false,
+        role = Session?.Role ?? "user"
+    };
+
+    public bool IsAdmin => string.Equals(Session?.Role, "admin", StringComparison.OrdinalIgnoreCase);
+
+    public async Task<AppSettings> FetchAndApplyGlobalPoliciesAsync(AppSettings current)
+    {
+        EnsureAuth();
+        var res = await GetAsync(ApiBaseUrl, "/api/policies", Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        var root = doc.RootElement;
+        if (root.TryGetProperty("lockDevTools", out var ld))
+            current.LockDevTools = ld.GetBoolean();
+        if (root.TryGetProperty("blockExtensions", out var be))
+            current.BlockExtensions = be.GetBoolean();
+        if (root.TryGetProperty("blockedUrls", out var bu) && bu.ValueKind == JsonValueKind.Array)
+            current.BlockedUrls = bu.Deserialize<List<string>>() ?? new List<string>();
+        if (root.TryGetProperty("allowedUrls", out var au) && au.ValueKind == JsonValueKind.Array)
+            current.AllowedUrls = au.Deserialize<List<string>>() ?? new List<string>();
+        if (root.TryGetProperty("defaultStartUrl", out var dsu) && dsu.ValueKind == JsonValueKind.String)
+        {
+            var val = dsu.GetString() ?? "";
+            if (!string.IsNullOrWhiteSpace(val)) current.DefaultStartUrl = val;
+        }
+        _storage.SaveSettings(current);
+        return current;
+    }
+
+    public async Task<object> SaveGlobalPoliciesAsync(AppSettings settings)
+    {
+        EnsureAuth();
+        var res = await PostAsync(ApiBaseUrl, "/api/admin/policies", new
+        {
+            lockDevTools = settings.LockDevTools,
+            blockExtensions = settings.BlockExtensions,
+            blockedUrls = settings.BlockedUrls ?? new List<string>(),
+            allowedUrls = settings.AllowedUrls ?? new List<string>(),
+            defaultStartUrl = settings.DefaultStartUrl ?? ""
+        }, Session!.Token);
+        _storage.SaveSettings(settings);
+        return JsonDocument.Parse(res).RootElement.Clone();
+    }
+
+    public async Task<JsonElement> AdminListUsersAsync()
+    {
+        EnsureAuth();
+        var res = await GetAsync(ApiBaseUrl, "/api/admin/users", Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        return doc.RootElement.GetProperty("users").Clone();
+    }
+
+    public async Task<JsonElement> AdminCreateUserAsync(string email, string password, string displayName, string role, List<string>? assignedProfileIds = null, int credits = 100, int generationCost = 10)
+    {
+        EnsureAuth();
+        var res = await PostAsync(ApiBaseUrl, "/api/admin/users", new
+        {
+            email,
+            password,
+            displayName,
+            role,
+            credits,
+            generationCost,
+            assignedProfileIds = assignedProfileIds ?? new List<string>()
+        }, Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        return doc.RootElement.GetProperty("user").Clone();
+    }
+
+    public async Task AdminUpdateCreditsAsync(int userId, int credits, int generationCost)
+    {
+        EnsureAuth();
+        await PostAsync(ApiBaseUrl, $"/api/admin/users/{userId}/credits", new
+        {
+            credits,
+            generationCost
+        }, Session!.Token);
+    }
+
+    public async Task<int> AdminGetFlowVideoCostAsync()
+    {
+        EnsureAuth();
+        var json = await GetAsync(ApiBaseUrl, "/api/admin/settings", Session!.Token);
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.TryGetProperty("flowVideoCost", out var el) ? el.GetInt32() : 10;
+    }
+
+    public async Task<int> AdminSaveFlowVideoCostAsync(int flowVideoCost)
+    {
+        EnsureAuth();
+        var json = await PostAsync(ApiBaseUrl, "/api/admin/settings", new { flowVideoCost }, Session!.Token);
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.TryGetProperty("flowVideoCost", out var el) ? el.GetInt32() : flowVideoCost;
+    }
+
+    public async Task<List<SharedBookmarkItem>> ListBookmarksAsync()
+    {
+        EnsureAuth();
+        var json = await GetAsync(ApiBaseUrl, "/api/bookmarks", Session!.Token);
+        using var doc = JsonDocument.Parse(json);
+        var list = new List<SharedBookmarkItem>();
+        if (doc.RootElement.TryGetProperty("bookmarks", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in arr.EnumerateArray())
+            {
+                list.Add(new SharedBookmarkItem
+                {
+                    Id = item.TryGetProperty("id", out var idEl) ? idEl.GetInt32() : 0,
+                    Title = item.TryGetProperty("title", out var tEl) ? tEl.GetString() ?? "" : "",
+                    Url = item.TryGetProperty("url", out var uEl) ? uEl.GetString() ?? "" : ""
+                });
+            }
+        }
+        return list;
+    }
+
+    public async Task AddBookmarkAsync(string title, string url)
+    {
+        EnsureAuth();
+        await PostAsync(ApiBaseUrl, "/api/bookmarks", new { title, url }, Session!.Token);
+    }
+
+    public async Task DeleteBookmarkAsync(int id)
+    {
+        EnsureAuth();
+        await DeleteAsync(ApiBaseUrl, $"/api/bookmarks/{id}", Session!.Token);
+    }
+
+    public async Task<(bool Ok, string Message)> TestConnectionAsync()
+    {
+        try
+        {
+            var url = $"{ApiBaseUrl.TrimEnd('/')}/api/health";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            using var resp = await _http.SendAsync(req, cts.Token);
+            if (resp.IsSuccessStatusCode)
+                return (true, "Server connection is working properly.");
+            if ((int)resp.StatusCode == 403 || (int)resp.StatusCode == 429)
+                return (false, "Your IP address seems blocked or suspicious. Please turn your router off and back on, change your IP, or connect a VPN and try again.");
+            return (false, $"Server responded with error ({(int)resp.StatusCode}). Please check your internet or try changing your IP.");
+        }
+        catch
+        {
+            return (false, "Could not reach the server. Your IP address may be blocked or suspicious. Please turn your router off and back on, change your IP, or connect a VPN and try again.");
+        }
+    }
+
+    public async Task<(int Credits, int GenerationCost, bool Unlimited)> GetMyCreditsAsync()
+    {
+        EnsureAuth();
+        var json = await GetAsync(ApiBaseUrl, "/api/credits", Session!.Token);
+        using var doc = JsonDocument.Parse(json);
+        var credits = doc.RootElement.TryGetProperty("credits", out var cEl) ? cEl.GetInt32() : 0;
+        var cost = doc.RootElement.TryGetProperty("generationCost", out var gEl) ? gEl.GetInt32() : 10;
+        var unlimited = doc.RootElement.TryGetProperty("unlimited", out var uEl) && uEl.GetBoolean();
+        return (credits, cost, unlimited);
+    }
+
+    public async Task AdminAssignProfilesAsync(int userId, List<string> assignedProfileIds)
+    {
+        EnsureAuth();
+        await PostAsync(ApiBaseUrl, $"/api/admin/users/{userId}/profiles", new
+        {
+            assignedProfileIds
+        }, Session!.Token);
+    }
+
+    public async Task<List<BrowserProfile>> AdminListProfilesForUserAsync(int userId)
+    {
+        EnsureAuth();
+        var res = await GetAsync(ApiBaseUrl, $"/api/profiles?userId={userId}", Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        return doc.RootElement.GetProperty("profiles").Deserialize<List<BrowserProfile>>(JsonOptions)
+               ?? new List<BrowserProfile>();
+    }
+
+    public async Task AdminSaveProfileForUserAsync(BrowserProfile profile, int ownerUserId)
+    {
+        EnsureAuth();
+        var payload = new
+        {
+            id = profile.Id,
+            ownerUserId,
+            name = profile.Name,
+            notes = profile.Notes,
+            tags = profile.Tags,
+            folder = profile.Folder,
+            platform = profile.Platform,
+            platformVersion = profile.PlatformVersion,
+            browserBrand = profile.BrowserBrand,
+            cpuCores = profile.CpuCores,
+            seed = profile.Seed,
+            timezone = profile.Timezone,
+            language = profile.Language,
+            country = profile.Country,
+            startUrl = profile.StartUrl,
+            proxyId = profile.ProxyId,
+            proxyOverride = profile.ProxyOverride,
+            lastLaunchedAt = profile.LastLaunchedAt
+        };
+        await PostAsync(ApiBaseUrl, "/api/profiles/save", payload, Session!.Token);
+    }
+
+    public async Task<object> RegisterAsync(string email, string password, string displayName, string? apiUrl = null)
+    {
+        var baseUrl = CleanUrl(apiUrl ?? ApiBaseUrl);
+        var res = await PostAsync(baseUrl, "/api/register", new
+        {
+            email,
+            password,
+            displayName,
+            deviceName = Environment.MachineName
+        });
+
+        using var doc = JsonDocument.Parse(res);
+        var token = doc.RootElement.GetProperty("token").GetString() ?? "";
+        var u = doc.RootElement.GetProperty("user");
+        SaveSessionFromLogin(baseUrl, token, email, password, u);
+        return GetPublicStatus();
+    }
+
+    public async Task<object> LoginAsync(string email, string password, string? apiUrl = null)
+    {
+        var baseUrl = CleanUrl(apiUrl ?? ApiBaseUrl);
+        var res = await PostAsync(baseUrl, "/api/login", new
+        {
+            email,
+            password,
+            deviceName = Environment.MachineName
+        });
+
+        using var doc = JsonDocument.Parse(res);
+        if (doc.RootElement.TryGetProperty("requires2fa", out var req) && req.GetBoolean())
+        {
+            return new
+            {
+                requires2fa = true,
+                challengeToken = doc.RootElement.GetProperty("challengeToken").GetString() ?? "",
+                apiBaseUrl = baseUrl,
+                email
+            };
+        }
+
+        var token = doc.RootElement.GetProperty("token").GetString() ?? "";
+        var u = doc.RootElement.GetProperty("user");
+        SaveSessionFromLogin(baseUrl, token, email, password, u);
+        return new { requires2fa = false, auth = GetPublicStatus() };
+    }
+
+    public async Task<object> Verify2faLoginAsync(string challengeToken, string code, string email, string password, string? apiUrl = null)
+    {
+        var baseUrl = CleanUrl(apiUrl ?? ApiBaseUrl);
+        var res = await PostAsync(baseUrl, "/api/2fa/verify-login", new
+        {
+            challengeToken,
+            code,
+            deviceName = Environment.MachineName
+        });
+
+        using var doc = JsonDocument.Parse(res);
+        var token = doc.RootElement.GetProperty("token").GetString() ?? "";
+        var u = doc.RootElement.GetProperty("user");
+        SaveSessionFromLogin(baseUrl, token, email, password, u);
+        return new { auth = GetPublicStatus() };
+    }
+
+    public async Task<object> Setup2faAsync()
+    {
+        EnsureAuth();
+        var res = await PostAsync(ApiBaseUrl, "/api/2fa/setup", new { }, Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        var secret = doc.RootElement.GetProperty("secret").GetString() ?? "";
+        var otpAuthUri = doc.RootElement.GetProperty("otpAuthUri").GetString() ?? "";
+        var qrDataUri = GenerateQrDataUri(otpAuthUri);
+        return new
+        {
+            secret,
+            otpAuthUri,
+            qrDataUri
+        };
+    }
+
+    private static string GenerateQrDataUri(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        using var generator = new QRCoder.QRCodeGenerator();
+        using var data = generator.CreateQrCode(text, QRCoder.QRCodeGenerator.ECCLevel.Q);
+        using var qr = new QRCoder.PngByteQRCode(data);
+        var pngBytes = qr.GetGraphic(8);
+        return "data:image/png;base64," + Convert.ToBase64String(pngBytes);
+    }
+
+    public async Task<object> Enable2faAsync(string code)
+    {
+        EnsureAuth();
+        await PostAsync(ApiBaseUrl, "/api/2fa/enable", new { code }, Session!.Token);
+        Session.TotpEnabled = true;
+        SaveSession(Session);
+        return GetPublicStatus();
+    }
+
+    public async Task<object> Disable2faAsync(string code)
+    {
+        EnsureAuth();
+        await PostAsync(ApiBaseUrl, "/api/2fa/disable", new { code }, Session!.Token);
+        Session.TotpEnabled = false;
+        SaveSession(Session);
+        return GetPublicStatus();
+    }
+
+    public async Task LogoutAsync()
+    {
+        if (IsAuthenticated)
+        {
+            try { await PostAsync(ApiBaseUrl, "/api/logout", new { }, Session!.Token); } catch { }
+        }
+        Session = null;
+        try { if (File.Exists(SessionFile)) File.Delete(SessionFile); } catch { }
+    }
+
+    public async Task PushProfileAsync(BrowserProfile profile)
+    {
+        if (!IsAuthenticated) return;
+        await PostAsync(ApiBaseUrl, "/api/profiles/save", profile, Session!.Token);
+    }
+
+    public async Task DeleteProfileRemoteAsync(string profileId)
+    {
+        if (!IsAuthenticated) return;
+        await DeleteAsync(ApiBaseUrl, $"/api/profiles/{Uri.EscapeDataString(profileId)}", Session!.Token);
+    }
+
+    public async Task PushProxyAsync(ProxyConfig proxy)
+    {
+        if (!IsAuthenticated) return;
+        await PostAsync(ApiBaseUrl, "/api/proxies/save", proxy, Session!.Token);
+    }
+
+    public async Task DeleteProxyRemoteAsync(string proxyId)
+    {
+        if (!IsAuthenticated) return;
+        await DeleteAsync(ApiBaseUrl, $"/api/proxies/{Uri.EscapeDataString(proxyId)}", Session!.Token);
+    }
+
+    public async Task<int> UploadCookiesEncryptedAsync(string profileId, string plainCookiesJson)
+    {
+        if (!IsAuthenticated) return 0;
+        var parsed = _cookies.Parse(plainCookiesJson);
+        if (parsed.Count == 0) return 0;
+
+        var key = DeriveProfileSyncKey(ApiBaseUrl, profileId);
+        var encrypted = EncryptAesGcm(plainCookiesJson, key);
+        await PostAsync(ApiBaseUrl, $"/api/profiles/{Uri.EscapeDataString(profileId)}/cookies", new
+        {
+            encryptedPayload = encrypted,
+            cookieCount = parsed.Count
+        }, Session!.Token);
+        return parsed.Count;
+    }
+
+    public async Task<int> DownloadAndQueueCookiesAsync(string profileId)
+    {
+        if (!IsAuthenticated) return 0;
+        var res = await GetAsync(ApiBaseUrl, $"/api/profiles/{Uri.EscapeDataString(profileId)}/cookies", Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        if (!doc.RootElement.TryGetProperty("encryptedPayload", out var encEl) || encEl.ValueKind != JsonValueKind.String)
+            return 0;
+
+        var enc = encEl.GetString();
+        if (string.IsNullOrWhiteSpace(enc)) return 0;
+
+        string? plain = null;
+        // 1. Try shared per-profile key (works seamlessly across Admin + assigned Users!)
+        try
+        {
+            plain = DecryptAesGcm(enc, DeriveProfileSyncKey(ApiBaseUrl, profileId));
+        }
+        catch
+        {
+            // 2. Backwards compatibility for cookies encrypted with old per-user key
+            if (!string.IsNullOrWhiteSpace(Session?.EncKeyB64))
+            {
+                plain = DecryptAesGcm(enc, Convert.FromBase64String(Session.EncKeyB64));
+            }
+        }
+        if (string.IsNullOrWhiteSpace(plain)) return 0;
+        return _cookies.SavePending(profileId, plain);
+    }
+
+    private static byte[] DeriveProfileSyncKey(string apiBaseUrl, string profileId)
+    {
+        var input = Encoding.UTF8.GetBytes($"profilevault-personal-v1:{apiBaseUrl.TrimEnd('/').ToLowerInvariant()}:{profileId}");
+        var salt = Encoding.UTF8.GetBytes("profilevault-personal-salt-v1");
+        return Rfc2898DeriveBytes.Pbkdf2(input, salt, 100_000, HashAlgorithmName.SHA256, 32);
+    }
+
+    public async Task<(List<BrowserProfile> profiles, List<ProxyConfig> proxies, int cookiesSynced)> PullAllAsync()
+    {
+        EnsureAuth();
+
+        var pRes = await GetAsync(ApiBaseUrl, "/api/profiles", Session!.Token);
+        using var pDoc = JsonDocument.Parse(pRes);
+        var profiles = pDoc.RootElement.GetProperty("profiles").Deserialize<List<BrowserProfile>>(JsonOptions)
+                       ?? new List<BrowserProfile>();
+
+        var pxRes = await GetAsync(ApiBaseUrl, "/api/proxies", Session.Token);
+        using var pxDoc = JsonDocument.Parse(pxRes);
+        var proxies = pxDoc.RootElement.GetProperty("proxies").Deserialize<List<ProxyConfig>>(JsonOptions)
+                      ?? new List<ProxyConfig>();
+
+        _storage.SaveProfiles(profiles);
+        _storage.SaveProxies(proxies);
+
+        int cookiesSynced = 0;
+        foreach (var profile in profiles)
+        {
+            try
+            {
+                var c = await DownloadAndQueueCookiesAsync(profile.Id);
+                cookiesSynced += c;
+            }
+            catch
+            {
+                // Skip if decryption key changed or cookie blob missing
+            }
+        }
+
+        return (profiles, proxies, cookiesSynced);
+    }
+
+    private void SaveSessionFromLogin(string baseUrl, string token, string email, string password, JsonElement user)
+    {
+        var key = DeriveEncryptionKey(email.Trim().ToLowerInvariant(), password);
+        Session = new AuthSession
+        {
+            ApiBaseUrl = baseUrl,
+            Token = token,
+            Email = user.TryGetProperty("email", out var em) ? em.GetString() ?? email : email,
+            DisplayName = user.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "",
+            TotpEnabled = user.TryGetProperty("totpEnabled", out var te) && te.GetBoolean(),
+            Role = user.TryGetProperty("role", out var rl) ? rl.GetString() ?? "user" : "user",
+            EncKeyB64 = Convert.ToBase64String(key)
+        };
+        SaveSession(Session);
+    }
+
+    private static byte[] DeriveEncryptionKey(string email, string password)
+    {
+        var salt = Encoding.UTF8.GetBytes($"antidetect-e2ee:{email}");
+        return Rfc2898DeriveBytes.Pbkdf2(
+            Encoding.UTF8.GetBytes(password),
+            salt,
+            100_000,
+            HashAlgorithmName.SHA256,
+            32);
+    }
+
+    private static string EncryptAesGcm(string plaintext, byte[] key)
+    {
+        var nonce = RandomNumberGenerator.GetBytes(12);
+        var plainBytes = Encoding.UTF8.GetBytes(plaintext);
+        var cipher = new byte[plainBytes.Length];
+        var tag = new byte[16];
+
+        using var aes = new AesGcm(key, 16);
+        aes.Encrypt(nonce, plainBytes, cipher, tag);
+
+        var combined = new byte[nonce.Length + tag.Length + cipher.Length];
+        Buffer.BlockCopy(nonce, 0, combined, 0, nonce.Length);
+        Buffer.BlockCopy(tag, 0, combined, nonce.Length, tag.Length);
+        Buffer.BlockCopy(cipher, 0, combined, nonce.Length + tag.Length, cipher.Length);
+        return Convert.ToBase64String(combined);
+    }
+
+    private static string DecryptAesGcm(string base64, byte[] key)
+    {
+        var combined = Convert.FromBase64String(base64);
+        var nonce = combined[..12];
+        var tag = combined[12..28];
+        var cipher = combined[28..];
+        var plain = new byte[cipher.Length];
+
+        using var aes = new AesGcm(key, 16);
+        aes.Decrypt(nonce, cipher, tag, plain);
+        return Encoding.UTF8.GetString(plain);
+    }
+
+    private void EnsureAuth()
+    {
+        if (!IsAuthenticated)
+            throw new InvalidOperationException("Please sign in to your cloud account first.");
+    }
+
+    private static string CleanUrl(string url)
+    {
+        var u = url.Trim().TrimEnd('/');
+        if (!u.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+            !u.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            u = "https://" + u;
+        return u;
+    }
+
+    private async Task<string> GetAsync(string baseUrl, string path, string? token = null)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, baseUrl + path);
+        if (!string.IsNullOrWhiteSpace(token))
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var resp = await _http.SendAsync(req);
+        var body = await resp.Content.ReadAsStringAsync();
+        if (!resp.IsSuccessStatusCode) throw new InvalidOperationException(ExtractError(body, resp.StatusCode));
+        return body;
+    }
+
+    private async Task<string> PostAsync(string baseUrl, string path, object payload, string? token = null)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, baseUrl + path)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json")
+        };
+        if (!string.IsNullOrWhiteSpace(token))
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var resp = await _http.SendAsync(req);
+        var body = await resp.Content.ReadAsStringAsync();
+        if (!resp.IsSuccessStatusCode) throw new InvalidOperationException(ExtractError(body, resp.StatusCode));
+        return body;
+    }
+
+    private async Task DeleteAsync(string baseUrl, string path, string? token = null)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Delete, baseUrl + path);
+        if (!string.IsNullOrWhiteSpace(token))
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var resp = await _http.SendAsync(req);
+        var body = await resp.Content.ReadAsStringAsync();
+        if (!resp.IsSuccessStatusCode) throw new InvalidOperationException(ExtractError(body, resp.StatusCode));
+    }
+
+    private static string ExtractError(string body, System.Net.HttpStatusCode status)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("error", out var e))
+                return e.GetString() ?? $"HTTP {(int)status}";
+        }
+        catch { }
+        return $"HTTP {(int)status}: {body}";
+    }
+
+    private AuthSession? LoadSession()
+    {
+        try
+        {
+            if (File.Exists(SessionFile))
+                return JsonSerializer.Deserialize<AuthSession>(File.ReadAllText(SessionFile), JsonOptions);
+        }
+        catch { }
+        return null;
+    }
+
+    private void SaveSession(AuthSession session)
+    {
+        _storage.EnsureDirectories();
+        File.WriteAllText(SessionFile, JsonSerializer.Serialize(session, JsonOptions));
+    }
+}
+
+public sealed class SharedBookmarkItem
+{
+    public int Id { get; set; }
+    public string Title { get; set; } = "";
+    public string Url { get; set; } = "";
+}

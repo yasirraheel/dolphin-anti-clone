@@ -1,0 +1,32 @@
+# Build artifacts
+bin/
+obj/
+publish/
+dist/
+out/
+
+# Heavy binaries & installers (NEVER commit to git)
+*.exe
+*.dll
+*.pdb
+*.zip
+*.7z
+*.rar
+*.msi
+
+# Runtime user data
+profiles/
+engine/
+temp/
+*.log
+
+# Server secrets (NEVER commit real credentials)
+server/config.php
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+*.user
