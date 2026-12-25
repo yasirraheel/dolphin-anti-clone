@@ -1691,3 +1691,92 @@ select.pv-select-native {
   color: var(--accent) !important;
   font-weight: 600 !important;
 }
+
+
+/* ---- v1.0.14 Checkbox sizing fix + clean sleek Start/Stop button ---- */
+input[type="checkbox"] {
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  max-width: 18px !important;
+  min-height: 18px !important;
+  max-height: 18px !important;
+  flex: 0 0 18px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.checkbox-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  width: auto !important;
+  padding: 4px 0 !important;
+  cursor: pointer;
+}
+.checkbox-row span {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  font-weight: 500 !important;
+  color: var(--text-main) !important;
+}
+
+.row-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+}
+.btn-launch {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  min-width: 72px !important;
+  height: 30px !important;
+  padding: 0 11px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--accent-border) !important;
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  box-shadow: none !important;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
+}
+.btn-launch svg {
+  width: 9px !important;
+  height: 9px !important;
+  flex-shrink: 0 !important;
+}
+.btn-launch:hover {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #062118 !important;
+}
+.btn-launch.is-running {
+  border-color: rgba(248, 113, 113, 0.38) !important;
+  background: rgba(239, 68, 68, 0.14) !important;
+  color: #f87171 !important;
+}
+.btn-launch.is-running:hover {
+  background: #ef4444 !important;
+  border-color: #ef4444 !important;
+  color: #fff !important;
+}
+.action-icons {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  margin-left: 2px !important;
+}
+.row-icon-btn {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 6px !important;
+}
