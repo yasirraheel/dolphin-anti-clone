@@ -622,7 +622,7 @@
     }
   }
 
-  $("adminUsersList").addEventListener("click", async (e) => {
+  $("adminUsersList")?.addEventListener("click", async (e) => {
     const crBtn = e.target.closest("button[data-save-credits]");
     if (crBtn) {
       const userId = Number(crBtn.dataset.saveCredits);
