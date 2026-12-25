@@ -1263,3 +1263,113 @@ input:focus, select:focus, textarea:focus {
   display: inline;
   line-height: 1;
 }
+
+
+/* ---- v1.0.3 Global Enlarged Readable Scale (DigiVault-matched) ---- */
+html, body {
+  font-size: 15.5px !important;
+  line-height: 1.52 !important;
+}
+.brand-name {
+  font-size: 19px !important;
+}
+.brand-version {
+  font-size: 12.5px !important;
+}
+.nav-item {
+  height: 46px !important;
+  font-size: 15px !important;
+}
+.nav-item svg {
+  width: 19px !important;
+  height: 19px !important;
+}
+.nav-count {
+  min-width: 26px !important;
+  height: 22px !important;
+  font-size: 12px !important;
+}
+.topbar h1 {
+  font-size: 23px !important;
+}
+.panel-card h3 {
+  font-size: 12.5px !important;
+}
+.drawer-header h2,
+.modal-card h2 {
+  font-size: 22px !important;
+}
+.form-grid label,
+.panel-card label,
+.drawer-body label,
+.modal-card label,
+.gate-label-text {
+  font-size: 12.5px !important;
+  letter-spacing: 0.08em !important;
+}
+input[type="text"],
+input[type="number"],
+input[type="password"],
+select,
+textarea,
+.pv-select-trigger {
+  height: 50px !important;
+  font-size: 15.5px !important;
+  padding: 0 16px !important;
+}
+textarea {
+  height: auto !important;
+  padding: 13px 16px !important;
+}
+.pv-select-option {
+  padding: 13px 16px !important;
+  font-size: 15px !important;
+}
+.btn {
+  height: 44px !important;
+  padding: 0 20px !important;
+  font-size: 14.5px !important;
+}
+.btn-sm {
+  height: 38px !important;
+  padding: 0 16px !important;
+  font-size: 13.5px !important;
+}
+.data-table th {
+  font-size: 12px !important;
+  padding: 13px 14px !important;
+}
+.data-table td {
+  font-size: 15px !important;
+  padding: 14px !important;
+}
+.profile-name {
+  font-size: 15.5px !important;
+}
+.profile-sub,
+.muted {
+  font-size: 13.5px !important;
+}
+.engine-pill {
+  font-size: 13px !important;
+  padding: 10px 14px !important;
+}
+.sidebar-action {
+  font-size: 14px !important;
+  padding: 10px 12px !important;
+}
+.gate-card input[type="text"],
+.gate-card input[type="password"] {
+  height: 52px !important;
+  font-size: 16px !important;
+}
+.gate-submit {
+  height: 50px !important;
+  font-size: 16px !important;
+}
+.gate-brand h2 {
+  font-size: 24px !important;
+}
+.gate-subtitle {
+  font-size: 14px !important;
+}
