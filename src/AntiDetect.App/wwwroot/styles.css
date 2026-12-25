@@ -1547,8 +1547,12 @@ textarea:focus,
   width: auto !important;
 }
 .card-grid {
-  display: grid !important;
+  display: grid;
   grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)) !important;
   gap: 18px !important;
   padding: 20px 24px !important;
+}
+.card-grid[style*="display:none"],
+.card-grid[style*="display: none"] {
+  display: none !important;
 }
