@@ -261,47 +261,49 @@ public sealed class MainForm : Form
                 var id = payload.GetProperty("id").GetString() ?? "";
                 var appSettings = _storage.LoadSettings();
 
-                // 1. Pre-launch Hostinger connection check + fresh profile & cookie pull
+                // Load local profile first so newly created local profiles are never lost on launch
+                var profiles = _storage.LoadProfiles();
+                var profile = profiles.FirstOrDefault(p => p.Id == id)
+                              ?? throw new InvalidOperationException("Profile not found.");
+
+                // Best-effort cloud sync for personal vault (never wipes local profiles or blocks offline launch)
                 if (_cloudSync.IsAuthenticated)
                 {
-                    var (connOk, connMsg) = await _cloudSync.TestConnectionAsync();
-                    if (!connOk)
-                        throw new InvalidOperationException(connMsg);
-
                     try
                     {
-                        var (_, _, _) = await _cloudSync.PullAllAsync();
-                    }
-                    catch (Exception ex)
-                    {
-                        throw new InvalidOperationException("Could not load fresh account data from server. Your IP address may be blocked or suspicious. Please restart your router, change your IP, or use a VPN and try again. (" + ex.Message + ")");
-                    }
+                        var (connOk, _) = await _cloudSync.TestConnectionAsync();
+                        if (connOk)
+                        {
+                            // Push this local profile first so server has it before pulling
+                            try { await _cloudSync.PushProfileAsync(profile); } catch { }
 
-                    try
-                    {
-                        appSettings = await _cloudSync.FetchAndApplyGlobalPoliciesAsync(appSettings);
-                        _policyService.Apply(appSettings);
+                            try { await _cloudSync.DownloadAndQueueCookiesAsync(profile.Id); } catch { }
+
+                            try
+                            {
+                                appSettings = await _cloudSync.FetchAndApplyGlobalPoliciesAsync(appSettings);
+                                _policyService.Apply(appSettings);
+                            }
+                            catch { }
+
+                            try
+                            {
+                                var sharedBookmarks = await _cloudSync.ListBookmarksAsync();
+                                BrowserLauncher.ApplySharedBookmarks(_storage.GetProfileDataDir(profile.Id), sharedBookmarks);
+                            }
+                            catch { }
+                        }
                     }
                     catch { }
                 }
 
-                var profiles = _storage.LoadProfiles();
-                var profile = profiles.FirstOrDefault(p => p.Id == id)
-                              ?? throw new InvalidOperationException("Profile not found.");
+                // Re-read in case local state updated during sync
+                profiles = _storage.LoadProfiles();
+                profile = profiles.FirstOrDefault(p => p.Id == id) ?? profile;
                 var proxies = _storage.LoadProxies();
                 var proxy = string.IsNullOrWhiteSpace(profile.ProxyId)
                     ? null
                     : proxies.FirstOrDefault(p => p.Id == profile.ProxyId);
-
-                if (_cloudSync.IsAuthenticated)
-                {
-                    try
-                    {
-                        var sharedBookmarks = await _cloudSync.ListBookmarksAsync();
-                        BrowserLauncher.ApplySharedBookmarks(_storage.GetProfileDataDir(profile.Id), sharedBookmarks);
-                    }
-                    catch { }
-                }
 
                 var (ok, message, debugPort) = _launcher.Launch(profile, proxy, appSettings);
                 if (!ok)

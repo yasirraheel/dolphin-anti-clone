@@ -477,19 +477,30 @@ public sealed class CloudSyncService
 
         var pRes = await GetAsync(ApiBaseUrl, "/api/profiles", Session!.Token);
         using var pDoc = JsonDocument.Parse(pRes);
-        var profiles = pDoc.RootElement.GetProperty("profiles").Deserialize<List<BrowserProfile>>(JsonOptions)
+        var remoteProfiles = pDoc.RootElement.GetProperty("profiles").Deserialize<List<BrowserProfile>>(JsonOptions)
                        ?? new List<BrowserProfile>();
 
         var pxRes = await GetAsync(ApiBaseUrl, "/api/proxies", Session.Token);
         using var pxDoc = JsonDocument.Parse(pxRes);
-        var proxies = pxDoc.RootElement.GetProperty("proxies").Deserialize<List<ProxyConfig>>(JsonOptions)
+        var remoteProxies = pxDoc.RootElement.GetProperty("proxies").Deserialize<List<ProxyConfig>>(JsonOptions)
                       ?? new List<ProxyConfig>();
+
+        // Preserve any locally created profiles/proxies that haven't synced to the server yet
+        var remoteProfileIds = new HashSet<string>(remoteProfiles.Select(p => p.Id));
+        var localOnlyProfiles = _storage.LoadProfiles().Where(p => !remoteProfileIds.Contains(p.Id)).ToList();
+        var profiles = new List<BrowserProfile>(localOnlyProfiles);
+        profiles.AddRange(remoteProfiles);
+
+        var remoteProxyIds = new HashSet<string>(remoteProxies.Select(p => p.Id));
+        var localOnlyProxies = _storage.LoadProxies().Where(p => !remoteProxyIds.Contains(p.Id)).ToList();
+        var proxies = new List<ProxyConfig>(localOnlyProxies);
+        proxies.AddRange(remoteProxies);
 
         _storage.SaveProfiles(profiles);
         _storage.SaveProxies(proxies);
 
         int cookiesSynced = 0;
-        foreach (var profile in profiles)
+        foreach (var profile in remoteProfiles)
         {
             try
             {
