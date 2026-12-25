@@ -305,6 +305,13 @@ public sealed class MainForm : Form
                     ? null
                     : proxies.FirstOrDefault(p => p.Id == profile.ProxyId);
 
+                // Always apply local Chromium policies (Google default search engine, HTTPS-first) even offline
+                try
+                {
+                    _policyService.Apply(appSettings);
+                }
+                catch { }
+
                 var (ok, message, debugPort) = _launcher.Launch(profile, proxy, appSettings);
                 if (!ok)
                     throw new InvalidOperationException(message);
