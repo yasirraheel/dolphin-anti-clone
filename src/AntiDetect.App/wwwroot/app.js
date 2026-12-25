@@ -37,6 +37,22 @@
     });
   }
 
+  async function withBtnSpinner(btn, loadingText, fn) {
+    if (!btn) return await fn();
+    if (btn.disabled) return;
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.classList.add("is-loading");
+    btn.innerHTML = `<span class="btn-spinner"></span><span>${escapeHtml(loadingText)}</span>`;
+    try {
+      return await fn();
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove("is-loading");
+      btn.innerHTML = origHtml;
+    }
+  }
+
   function mockHost(action, payload) {
     if (action === "getInitState") {
       return {
@@ -460,64 +476,62 @@
     const email = $("gateEmail").value.trim();
     const password = $("gatePassword").value;
     $("gateError").textContent = "";
-    $("btnGateLogin").disabled = true;
-    try {
-      const apiUrl = state.brand.apiBaseUrl || "https://antidetect.previewforge.online";
-      const res = await callHost("cloudLogin", { email, password, apiUrl });
-      if (res.requires2fa) {
-        gate2faChallenge = { challengeToken: res.challengeToken, email, password, apiUrl: res.apiBaseUrl };
-        $("gate2faBox").style.display = "block";
-        $("btnGateLogin").style.display = "none";
-        $("btnGateVerify2fa").style.display = "block";
-        return;
+    await withBtnSpinner($("btnGateLogin"), "Signing in...", async () => {
+      try {
+        const apiUrl = state.brand.apiBaseUrl || "https://antidetect.previewforge.online";
+        const res = await callHost("cloudLogin", { email, password, apiUrl });
+        if (res.requires2fa) {
+          gate2faChallenge = { challengeToken: res.challengeToken, email, password, apiUrl: res.apiBaseUrl };
+          $("gate2faBox").style.display = "block";
+          $("btnGateLogin").style.display = "none";
+          $("btnGateVerify2fa").style.display = "block";
+          return;
+        }
+        state.cloudAuth = res.auth;
+        const sync = await callHost("cloudSyncPull");
+        state.profiles = sync.profiles || [];
+        state.proxies = sync.proxies || [];
+        if (sync.settings) state.settings = sync.settings;
+        if (sync.policyStatus) state.policyStatus = sync.policyStatus;
+        renderCloudAuth();
+        renderProfiles();
+        renderProxies();
+        applyGates();
+        toast(sync.message || "Signed in!", "success");
+      } catch (err) {
+        $("gateError").textContent = err.message;
       }
-      state.cloudAuth = res.auth;
-      const sync = await callHost("cloudSyncPull");
-      state.profiles = sync.profiles || [];
-      state.proxies = sync.proxies || [];
-      if (sync.settings) state.settings = sync.settings;
-      if (sync.policyStatus) state.policyStatus = sync.policyStatus;
-      renderCloudAuth();
-      renderProfiles();
-      renderProxies();
-      applyGates();
-      toast(sync.message || "Signed in!", "success");
-    } catch (err) {
-      $("gateError").textContent = err.message;
-    } finally {
-      $("btnGateLogin").disabled = false;
-    }
+    });
   });
 
   $("btnGateVerify2fa").addEventListener("click", async () => {
     if (!gate2faChallenge) return;
     $("gateError").textContent = "";
-    $("btnGateVerify2fa").disabled = true;
-    try {
-      const res = await callHost("cloudVerify2fa", {
-        ...gate2faChallenge,
-        code: $("gate2faCode").value.trim()
-      });
-      gate2faChallenge = null;
-      $("gate2faBox").style.display = "none";
-      $("btnGateLogin").style.display = "block";
-      $("btnGateVerify2fa").style.display = "none";
-      state.cloudAuth = res.auth;
-      const sync = await callHost("cloudSyncPull");
-      state.profiles = sync.profiles || [];
-      state.proxies = sync.proxies || [];
-      if (sync.settings) state.settings = sync.settings;
-      if (sync.policyStatus) state.policyStatus = sync.policyStatus;
-      renderCloudAuth();
-      renderProfiles();
-      renderProxies();
-      applyGates();
-      toast(sync.message || "Signed in!", "success");
-    } catch (err) {
-      $("gateError").textContent = err.message;
-    } finally {
-      $("btnGateVerify2fa").disabled = false;
-    }
+    await withBtnSpinner($("btnGateVerify2fa"), "Verifying...", async () => {
+      try {
+        const res = await callHost("cloudVerify2fa", {
+          ...gate2faChallenge,
+          code: $("gate2faCode").value.trim()
+        });
+        gate2faChallenge = null;
+        $("gate2faBox").style.display = "none";
+        $("btnGateLogin").style.display = "block";
+        $("btnGateVerify2fa").style.display = "none";
+        state.cloudAuth = res.auth;
+        const sync = await callHost("cloudSyncPull");
+        state.profiles = sync.profiles || [];
+        state.proxies = sync.proxies || [];
+        if (sync.settings) state.settings = sync.settings;
+        if (sync.policyStatus) state.policyStatus = sync.policyStatus;
+        renderCloudAuth();
+        renderProfiles();
+        renderProxies();
+        applyGates();
+        toast(sync.message || "Signed in!", "success");
+      } catch (err) {
+        $("gateError").textContent = err.message;
+      }
+    });
   });
 
   async function loadSharedBookmarks() {
@@ -544,17 +558,19 @@
     }
   }
 
-  $("btnAddBookmark")?.addEventListener("click", async () => {
+  $("btnAddBookmark")?.addEventListener("click", async (e) => {
     const title = $("bmTitle").value.trim();
     const url = $("bmUrl").value.trim();
     if (!url) { toast("Enter a bookmark URL", "error"); return; }
-    try {
-      await callHost("addBookmark", { title, url });
-      $("bmTitle").value = "";
-      $("bmUrl").value = "";
-      toast("Bookmark added for all profiles!", "success");
-      loadSharedBookmarks();
-    } catch (err) { toast(err.message, "error"); }
+    await withBtnSpinner(e.currentTarget, "Adding...", async () => {
+      try {
+        await callHost("addBookmark", { title, url });
+        $("bmTitle").value = "";
+        $("bmUrl").value = "";
+        toast("Bookmark added for all profiles!", "success");
+        loadSharedBookmarks();
+      } catch (err) { toast(err.message, "error"); }
+    });
   });
 
   $("bookmarksList")?.addEventListener("click", async (e) => {
@@ -685,68 +701,74 @@
     }
   }
 
-  $("btnCloudLogin").addEventListener("click", async () => {
-    try {
-      const email = $("cEmail").value.trim();
-      const password = $("cPassword").value;
-      const apiUrl = $("cApiUrl").value.trim();
-      const res = await callHost("cloudLogin", { email, password, apiUrl });
-      if (res.requires2fa) {
-        pending2fa = { challengeToken: res.challengeToken, email, password, apiUrl: res.apiBaseUrl };
-        $("c2faBox").style.display = "block";
-        $("btnCloudVerify2fa").style.display = "inline-flex";
-        $("btnCloudLogin").style.display = "none";
-        $("btnCloudRegister").style.display = "none";
-        toast("Enter your 6-digit 2FA authenticator code", "info");
-        return;
-      }
-      state.cloudAuth = res.auth;
-      renderCloudAuth();
-      toast("Signed in! Pulling cloud profiles...", "success");
-      const sync = await callHost("cloudSyncPull");
-      state.profiles = sync.profiles || [];
-      state.proxies = sync.proxies || [];
-      renderProfiles();
-      renderProxies();
-      toast(sync.message || "Synced!", "success");
-    } catch (err) { toast(err.message, "error"); }
+  $("btnCloudLogin").addEventListener("click", async (e) => {
+    await withBtnSpinner(e.currentTarget, "Signing in...", async () => {
+      try {
+        const email = $("cEmail").value.trim();
+        const password = $("cPassword").value;
+        const apiUrl = $("cApiUrl").value.trim();
+        const res = await callHost("cloudLogin", { email, password, apiUrl });
+        if (res.requires2fa) {
+          pending2fa = { challengeToken: res.challengeToken, email, password, apiUrl: res.apiBaseUrl };
+          $("c2faBox").style.display = "block";
+          $("btnCloudVerify2fa").style.display = "inline-flex";
+          $("btnCloudLogin").style.display = "none";
+          $("btnCloudRegister").style.display = "none";
+          toast("Enter your 6-digit 2FA authenticator code", "info");
+          return;
+        }
+        state.cloudAuth = res.auth;
+        renderCloudAuth();
+        toast("Signed in! Pulling cloud profiles...", "success");
+        const sync = await callHost("cloudSyncPull");
+        state.profiles = sync.profiles || [];
+        state.proxies = sync.proxies || [];
+        renderProfiles();
+        renderProxies();
+        toast(sync.message || "Synced!", "success");
+      } catch (err) { toast(err.message, "error"); }
+    });
   });
 
-  $("btnCloudVerify2fa").addEventListener("click", async () => {
+  $("btnCloudVerify2fa").addEventListener("click", async (e) => {
     if (!pending2fa) return;
-    try {
-      const res = await callHost("cloudVerify2fa", {
-        ...pending2fa,
-        code: $("c2faCode").value.trim()
-      });
-      pending2fa = null;
-      $("c2faBox").style.display = "none";
-      $("btnCloudVerify2fa").style.display = "none";
-      $("btnCloudLogin").style.display = "inline-flex";
-      $("btnCloudRegister").style.display = "inline-flex";
-      state.cloudAuth = res.auth;
-      renderCloudAuth();
-      const sync = await callHost("cloudSyncPull");
-      state.profiles = sync.profiles || [];
-      state.proxies = sync.proxies || [];
-      renderProfiles();
-      renderProxies();
-      toast(sync.message || "2FA verified & synced!", "success");
-    } catch (err) { toast(err.message, "error"); }
+    await withBtnSpinner(e.currentTarget, "Verifying...", async () => {
+      try {
+        const res = await callHost("cloudVerify2fa", {
+          ...pending2fa,
+          code: $("c2faCode").value.trim()
+        });
+        pending2fa = null;
+        $("c2faBox").style.display = "none";
+        $("btnCloudVerify2fa").style.display = "none";
+        $("btnCloudLogin").style.display = "inline-flex";
+        $("btnCloudRegister").style.display = "inline-flex";
+        state.cloudAuth = res.auth;
+        renderCloudAuth();
+        const sync = await callHost("cloudSyncPull");
+        state.profiles = sync.profiles || [];
+        state.proxies = sync.proxies || [];
+        renderProfiles();
+        renderProxies();
+        toast(sync.message || "2FA verified & synced!", "success");
+      } catch (err) { toast(err.message, "error"); }
+    });
   });
 
-  $("btnCloudRegister").addEventListener("click", async () => {
-    try {
-      const res = await callHost("cloudRegister", {
-        email: $("cEmail").value.trim(),
-        password: $("cPassword").value,
-        displayName: $("cDisplayName").value.trim(),
-        apiUrl: $("cApiUrl").value.trim()
-      });
-      state.cloudAuth = res.auth;
-      renderCloudAuth();
-      toast("Account created & signed in!", "success");
-    } catch (err) { toast(err.message, "error"); }
+  $("btnCloudRegister").addEventListener("click", async (e) => {
+    await withBtnSpinner(e.currentTarget, "Creating...", async () => {
+      try {
+        const res = await callHost("cloudRegister", {
+          email: $("cEmail").value.trim(),
+          password: $("cPassword").value,
+          displayName: $("cDisplayName").value.trim(),
+          apiUrl: $("cApiUrl").value.trim()
+        });
+        state.cloudAuth = res.auth;
+        renderCloudAuth();
+        toast("Account created & signed in!", "success");
+      } catch (err) { toast(err.message, "error"); }
+    });
   });
 
   async function loadDashboard() {
@@ -784,49 +806,56 @@
     if (!btn) return;
     const id = btn.dataset.id;
     const act = btn.dataset.dashAct;
-    try {
-      if (act === "start") {
-        await callHost("launchProfile", { id });
-        state.runningIds.add(id);
-        toast("Account started", "success");
-      } else {
-        await callHost("stopProfile", { id });
-        state.runningIds.delete(id);
-        toast("Account stopped", "info");
+    await withBtnSpinner(btn, act === "start" ? "Starting..." : "Stopping...", async () => {
+      try {
+        if (act === "start") {
+          await callHost("launchProfile", { id });
+          state.runningIds.add(id);
+          toast("Account started", "success");
+        } else {
+          await callHost("stopProfile", { id });
+          state.runningIds.delete(id);
+          toast("Account stopped", "info");
+        }
+        renderProfiles();
+        loadDashboard();
+      } catch (err) {
+        toast(err.message, "error");
       }
-      renderProfiles();
-      loadDashboard();
-    } catch (err) {
-      toast(err.message, "error");
-    }
+    });
   });
 
-  $("btnTestConnection")?.addEventListener("click", async () => {
+  $("btnTestConnection")?.addEventListener("click", async (e) => {
     const el = $("dashConnStatus");
-    if (el) el.textContent = "Testing connection to server...";
-    try {
-      const r = await callHost("testConnection");
-      if (el) {
-        el.textContent = r.message;
-        el.style.color = r.ok ? "#4ade80" : "#f87171";
+    if (el) { el.textContent = "Testing connection to server..."; el.style.color = ""; }
+    await withBtnSpinner(e.currentTarget, "Testing...", async () => {
+      try {
+        const r = await callHost("testConnection");
+        if (el) {
+          el.textContent = r.message;
+          el.style.color = r.ok ? "#4ade80" : "#f87171";
+        }
+        toast(r.message, r.ok ? "success" : "error");
+      } catch (err) {
+        if (el) { el.textContent = err.message; el.style.color = "#f87171"; }
+        toast(err.message, "error");
       }
-      toast(r.message, r.ok ? "success" : "error");
-    } catch (err) {
-      if (el) { el.textContent = err.message; el.style.color = "#f87171"; }
-      toast(err.message, "error");
-    }
+    });
   });
 
-  async function doGlobalSyncPull() {
-    try {
-      const sync = await callHost("cloudSyncPull");
-      state.profiles = sync.profiles || [];
-      state.proxies = sync.proxies || [];
-      renderProfiles();
-      renderProxies();
-      loadDashboard();
-      toast(sync.message || "Synced from server", "success");
-    } catch (err) { toast(err.message, "error"); }
+  async function doGlobalSyncPull(e) {
+    const triggerBtn = e && e.currentTarget ? e.currentTarget : $("btnGlobalSync");
+    await withBtnSpinner(triggerBtn, "Syncing...", async () => {
+      try {
+        const sync = await callHost("cloudSyncPull");
+        state.profiles = sync.profiles || [];
+        state.proxies = sync.proxies || [];
+        renderProfiles();
+        renderProxies();
+        loadDashboard();
+        toast(sync.message || "Synced from server", "success");
+      } catch (err) { toast(err.message, "error"); }
+    });
   }
 
   $("btnGlobalSync")?.addEventListener("click", doGlobalSyncPull);
@@ -845,43 +874,51 @@
 
   $("btnCloudSyncPull")?.addEventListener("click", doGlobalSyncPull);
 
-  $("btnCloudPushAll")?.addEventListener("click", async () => {
-    try {
-      const res = await callHost("cloudPushAll");
-      toast(res.message || "Uploaded!", "success");
-    } catch (err) { toast(err.message, "error"); }
+  $("btnCloudPushAll")?.addEventListener("click", async (e) => {
+    await withBtnSpinner(e.currentTarget, "Uploading...", async () => {
+      try {
+        const res = await callHost("cloudPushAll");
+        toast(res.message || "Uploaded!", "success");
+      } catch (err) { toast(err.message, "error"); }
+    });
   });
 
-  $("btnSetup2fa").addEventListener("click", async () => {
-    try {
-      const res = await callHost("cloudSetup2fa");
-      $("c2faSetupArea").style.display = "block";
-      $("c2faSecret").textContent = res.secret || "";
-      if (res.qrDataUri) {
-        $("c2faQrImg").src = res.qrDataUri;
-        $("c2faQrImg").style.display = "block";
-      }
-      toast("Scan the QR code with Google Authenticator!", "info");
-    } catch (err) { toast(err.message, "error"); }
+  $("btnSetup2fa").addEventListener("click", async (e) => {
+    await withBtnSpinner(e.currentTarget, "Loading...", async () => {
+      try {
+        const res = await callHost("cloudSetup2fa");
+        $("c2faSetupArea").style.display = "block";
+        $("c2faSecret").textContent = res.secret || "";
+        if (res.qrDataUri) {
+          $("c2faQrImg").src = res.qrDataUri;
+          $("c2faQrImg").style.display = "block";
+        }
+        toast("Scan the QR code with Google Authenticator!", "info");
+      } catch (err) { toast(err.message, "error"); }
+    });
   });
 
-  $("btnEnable2fa").addEventListener("click", async () => {
-    try {
-      const res = await callHost("cloudEnable2fa", { code: $("cManage2faCode").value.trim() });
-      state.cloudAuth = res.auth;
-      $("c2faSetupArea").style.display = "none";
-      renderCloudAuth();
-      toast("2FA enabled!", "success");
-    } catch (err) { toast(err.message, "error"); }
+  $("btnEnable2fa").addEventListener("click", async (e) => {
+    await withBtnSpinner(e.currentTarget, "Enabling...", async () => {
+      try {
+        const res = await callHost("cloudEnable2fa", { code: $("cManage2faCode").value.trim() });
+        state.cloudAuth = res.auth;
+        $("c2faSetupArea").style.display = "none";
+        renderCloudAuth();
+        toast("2FA enabled!", "success");
+      } catch (err) { toast(err.message, "error"); }
+    });
   });
 
-  $("btnDisable2fa").addEventListener("click", async () => {
-    try {
-      const res = await callHost("cloudDisable2fa", { code: $("cManage2faCode").value.trim() });
-      state.cloudAuth = res.auth;
-      renderCloudAuth();
-      toast("2FA disabled.", "info");
-    } catch (err) { toast(err.message, "error"); }
+  $("btnDisable2fa").addEventListener("click", async (e) => {
+    await withBtnSpinner(e.currentTarget, "Disabling...", async () => {
+      try {
+        const res = await callHost("cloudDisable2fa", { code: $("cManage2faCode").value.trim() });
+        state.cloudAuth = res.auth;
+        renderCloudAuth();
+        toast("2FA disabled.", "info");
+      } catch (err) { toast(err.message, "error"); }
+    });
   });
 
   // Event Wiring
@@ -1244,34 +1281,36 @@
     }
   }
 
-  $("btnCheckUpdates").addEventListener("click", () => runUpdateCheck(false));
+  $("btnCheckUpdates").addEventListener("click", async (e) => {
+    await withBtnSpinner(e.currentTarget, "Checking...", () => runUpdateCheck(false));
+  });
 
-  async function triggerUpdateNow() {
+  async function triggerUpdateNow(e) {
     if (!pendingUpdate) return;
     $("btnRetryDownload").style.display = "none";
-    $("btnUpdateNow").disabled = true;
-    try {
-      if (pendingUpdate.hasEngineUpdate) {
-        const engRes = await callHost("downloadEngine");
-        state.engineAvailable = engRes.engineAvailable;
-        state.resolvedEnginePath = engRes.resolvedEnginePath;
-        renderEngineStatus();
-        toast(engRes.message || "Engine updated!", "success");
+    const triggerBtn = (e && e.currentTarget) ? e.currentTarget : $("btnUpdateNow");
+    await withBtnSpinner(triggerBtn, "Updating...", async () => {
+      try {
+        if (pendingUpdate.hasEngineUpdate) {
+          const engRes = await callHost("downloadEngine");
+          state.engineAvailable = engRes.engineAvailable;
+          state.resolvedEnginePath = engRes.resolvedEnginePath;
+          renderEngineStatus();
+          toast(engRes.message || "Engine updated!", "success");
+        }
+        if (pendingUpdate.hasAppUpdate) {
+          const appRes = await callHost("applyAppUpdate");
+          toast(appRes.message || "Restarting...", "info");
+        } else {
+          $("updateBanner").style.display = "none";
+        }
+      } catch (err) {
+        $("progressBanner").style.display = "flex";
+        $("progressText").textContent = err.message;
+        $("btnRetryDownload").style.display = "inline-flex";
+        toast(err.message, "error");
       }
-      if (pendingUpdate.hasAppUpdate) {
-        const appRes = await callHost("applyAppUpdate");
-        toast(appRes.message || "Restarting...", "info");
-      } else {
-        $("updateBanner").style.display = "none";
-      }
-    } catch (err) {
-      $("progressBanner").style.display = "flex";
-      $("progressText").textContent = err.message;
-      $("btnRetryDownload").style.display = "inline-flex";
-      toast(err.message, "error");
-    } finally {
-      $("btnUpdateNow").disabled = false;
-    }
+    });
   }
 
   $("btnUpdateNow").addEventListener("click", triggerUpdateNow);

@@ -1791,6 +1791,16 @@ input[type="checkbox"] {
   flex-shrink: 0;
   animation: pvSpin 0.7s linear infinite;
 }
+.btn.is-loading,
+.sidebar-action.is-loading {
+  opacity: 0.85 !important;
+  cursor: wait !important;
+  pointer-events: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+}
 @keyframes pvSpin {
   to { transform: rotate(360deg); }
 }
