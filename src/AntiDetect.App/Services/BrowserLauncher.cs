@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AntiDetect.App.Models;
+using Microsoft.Data.Sqlite;
 
 namespace AntiDetect.App.Services;
 
@@ -290,53 +291,29 @@ public sealed class BrowserLauncher
             var defaultDir = Path.Combine(profileDir, "Default");
             Directory.CreateDirectory(defaultDir);
 
-            // Standard ungoogled-chromium / fingerprint-chromium Google default search engine seed
-            // (works without Administrator privileges, unlike HKCU\Software\Policies\Chromium)
-            var prefsPath = Path.Combine(defaultDir, "Preferences");
-            JsonObject prefsObj;
-            if (File.Exists(prefsPath))
+            // ungoogled-chromium / fingerprint-chromium seeds Default\Web Data -> keywords table
+            // with row id=2 ('No Search', 'nosearch', 'http://{searchTerms}'), causing typed search
+            // keywords to open as http://<keyword>. Replace it with Google directly in Web Data
+            // (no admin privileges required, no Secure Preferences tamper warning).
+            var webDataPath = Path.Combine(defaultDir, "Web Data");
+            if (File.Exists(webDataPath))
             {
-                try { prefsObj = JsonNode.Parse(File.ReadAllText(prefsPath)) as JsonObject ?? new JsonObject(); }
-                catch { prefsObj = new JsonObject(); }
-            }
-            else
-            {
-                prefsObj = new JsonObject();
-            }
-
-            if (prefsObj["default_search_provider_data"] is not JsonObject dspd ||
-                dspd["template_url_data"] is not JsonObject tud ||
-                string.IsNullOrWhiteSpace(tud["url"]?.ToString()))
-            {
-                prefsObj["default_search_provider"] = new JsonObject
-                {
-                    ["enabled"] = true
-                };
-                prefsObj["default_search_provider_data"] = new JsonObject
-                {
-                    ["template_url_data"] = new JsonObject
-                    {
-                        ["alternate_urls"] = new JsonArray(),
-                        ["created_by_policy"] = 0,
-                        ["date_created"] = "0",
-                        ["doodle_url"] = "",
-                        ["favicon_url"] = "https://www.google.com/favicon.ico",
-                        ["image_url"] = "https://www.google.com/searchbyimage/upload",
-                        ["input_encodings"] = new JsonArray("UTF-8"),
-                        ["is_active"] = 1,
-                        ["keyword"] = "google.com",
-                        ["last_modified"] = "0",
-                        ["new_tab_url"] = "",
-                        ["originating_url"] = "",
-                        ["prepopulate_id"] = 1,
-                        ["safe_for_autoreplace"] = true,
-                        ["short_name"] = "Google",
-                        ["suggestions_url"] = "https://www.google.com/complete/search?output=chrome&q={searchTerms}",
-                        ["synced_guid"] = "485bf7d3-0215-45af-87dc-538868000001",
-                        ["url"] = "https://www.google.com/search?q={searchTerms}"
-                    }
-                };
-                File.WriteAllText(prefsPath, prefsObj.ToJsonString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                using var conn = new SqliteConnection($"Data Source={webDataPath};Pooling=False");
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+UPDATE keywords
+SET short_name = 'Google',
+    keyword = 'google.com',
+    favicon_url = 'https://www.google.com/favicon.ico',
+    url = 'https://www.google.com/search?q={searchTerms}',
+    suggest_url = 'https://www.google.com/complete/search?output=chrome&q={searchTerms}',
+    image_url = 'https://www.google.com/searchbyimage/upload',
+    safe_for_autoreplace = 0,
+    prepopulate_id = 1,
+    is_active = 1
+WHERE keyword = 'nosearch' OR url = 'http://{searchTerms}';";
+                cmd.ExecuteNonQuery();
             }
         }
         catch { }
