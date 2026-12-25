@@ -1487,10 +1487,23 @@
       });
     }
 
+    input.setAttribute("spellcheck", "false");
     // Only open when clicking directly on the input (never from clicking the label text or programmatic focus)
     // Stop click from bubbling to document (which closes all open dropdowns)
+    // Select full existing text on click so typing immediately replaces it
     input.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (input.selectionStart === input.selectionEnd) {
+        input.select();
+      }
+    });
+
+    input.addEventListener("focus", () => {
+      setTimeout(() => {
+        if (document.activeElement === input && input.selectionStart === input.selectionEnd) {
+          input.select();
+        }
+      }, 0);
     });
 
     input.addEventListener("input", () => {
@@ -1651,10 +1664,23 @@
       });
     }
 
+    input.setAttribute("spellcheck", "false");
     // Only open when clicking directly on the input (never from clicking the label text or programmatic focus)
     // Stop click from bubbling to document (which closes all open dropdowns)
+    // Select full existing text on click so typing immediately replaces it
     input.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (input.selectionStart === input.selectionEnd) {
+        input.select();
+      }
+    });
+
+    input.addEventListener("focus", () => {
+      setTimeout(() => {
+        if (document.activeElement === input && input.selectionStart === input.selectionEnd) {
+          input.select();
+        }
+      }, 0);
     });
 
     input.addEventListener("input", () => {
