@@ -259,18 +259,24 @@ public sealed class MainForm : Form
             case "launchProfile":
             {
                 var id = payload.GetProperty("id").GetString() ?? "";
-                var profiles = _storage.LoadProfiles();
-                var profile = profiles.FirstOrDefault(p => p.Id == id)
-                              ?? throw new InvalidOperationException("Profile not found.");
-                var proxies = _storage.LoadProxies();
-                var proxy = string.IsNullOrWhiteSpace(profile.ProxyId)
-                    ? null
-                    : proxies.FirstOrDefault(p => p.Id == profile.ProxyId);
                 var appSettings = _storage.LoadSettings();
 
-                // Pull latest global policies from server on every launch so Admin changes apply remotely immediately
+                // 1. Pre-launch Hostinger connection check + fresh profile & cookie pull
                 if (_cloudSync.IsAuthenticated)
                 {
+                    var (connOk, connMsg) = await _cloudSync.TestConnectionAsync();
+                    if (!connOk)
+                        throw new InvalidOperationException(connMsg);
+
+                    try
+                    {
+                        var (_, _, _) = await _cloudSync.PullAllAsync();
+                    }
+                    catch (Exception ex)
+                    {
+                        throw new InvalidOperationException("Could not load fresh account data from server. Your IP address may be blocked or suspicious. Please restart your router, change your IP, or use a VPN and try again. (" + ex.Message + ")");
+                    }
+
                     try
                     {
                         appSettings = await _cloudSync.FetchAndApplyGlobalPoliciesAsync(appSettings);
@@ -278,6 +284,14 @@ public sealed class MainForm : Form
                     }
                     catch { }
                 }
+
+                var profiles = _storage.LoadProfiles();
+                var profile = profiles.FirstOrDefault(p => p.Id == id)
+                              ?? throw new InvalidOperationException("Profile not found.");
+                var proxies = _storage.LoadProxies();
+                var proxy = string.IsNullOrWhiteSpace(profile.ProxyId)
+                    ? null
+                    : proxies.FirstOrDefault(p => p.Id == profile.ProxyId);
 
                 if (_cloudSync.IsAuthenticated)
                 {
@@ -511,6 +525,18 @@ public sealed class MainForm : Form
                 await _cloudSync.DeleteBookmarkAsync(id);
                 var bookmarks = await _cloudSync.ListBookmarksAsync();
                 return new { ok = true, bookmarks };
+            }
+
+            case "testConnection":
+            {
+                var (ok, msg) = await _cloudSync.TestConnectionAsync();
+                return new { ok, message = msg };
+            }
+
+            case "getMyCredits":
+            {
+                var (credits, cost, unlimited) = await _cloudSync.GetMyCreditsAsync();
+                return new { credits, generationCost = cost, unlimited };
             }
 
             case "adminAssignProfiles":

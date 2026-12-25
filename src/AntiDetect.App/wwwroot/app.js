@@ -385,6 +385,7 @@
     document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${viewName}`));
     if (viewName === "settings") fillSettingsForm();
     if (viewName === "branding") fillBrandForm();
+    if (viewName === "dashboard") loadDashboard();
     if (viewName === "account") renderCloudAuth();
     if (viewName === "users") loadAdminUsers();
     if (viewName === "bookmarks") loadSharedBookmarks();
@@ -748,6 +749,99 @@
     } catch (err) { toast(err.message, "error"); }
   });
 
+  async function loadDashboard() {
+    const auth = state.cloudAuth || {};
+    const uEl = $("dashUserDetails");
+    if (uEl) {
+      uEl.innerHTML =
+        `<div><strong style="color:#fff;">Email:</strong> ${escapeHtml(auth.email || "Not signed in")}</div>` +
+        `<div><strong style="color:#fff;">Role:</strong> ${escapeHtml((auth.role || "user").toUpperCase())}</div>` +
+        `<div><strong style="color:#fff;">2FA:</strong> ${auth.totpEnabled ? "Enabled" : "Not enabled"}</div>`;
+    }
+    const listEl = $("dashAccountsList");
+    if (listEl) {
+      if (!state.profiles.length) {
+        listEl.innerHTML = '<div class="muted">No accounts assigned to you yet.</div>';
+      } else {
+        listEl.innerHTML = state.profiles.map((p) => {
+          const isRun = state.runningIds.has(p.id);
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border-subtle);">
+            <div>
+              <div style="font-weight:600;color:#fff;">${escapeHtml(p.name)}</div>
+              <div class="muted" style="font-size:12px;">${isRun ? "Running" : "Ready"}</div>
+            </div>
+            <button class="btn btn-sm ${isRun ? "btn-danger" : "btn-primary"}" data-dash-act="${isRun ? "stop" : "start"}" data-id="${escapeHtml(p.id)}">${isRun ? "Stop" : "Start"}</button>
+          </div>`;
+        }).join("");
+      }
+    }
+    try {
+      const cr = await callHost("getMyCredits");
+      if (cr.unlimited || cr.credits === -1) {
+        $("dashCreditsVal").textContent = "Unlimited";
+        $("dashCreditsSub").textContent = "Admin unlimited balance";
+      } else {
+        $("dashCreditsVal").textContent = String(cr.credits);
+        $("dashCreditsSub").textContent = `${cr.generationCost || 10} credits per generation`;
+      }
+    } catch (_) {
+      $("dashCreditsVal").textContent = "Unavailable";
+      $("dashCreditsSub").textContent = "Could not load balance from server.";
+    }
+  }
+
+  $("dashAccountsList")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-dash-act]");
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const act = btn.dataset.dashAct;
+    try {
+      if (act === "start") {
+        await callHost("launchProfile", { id });
+        state.runningIds.add(id);
+        toast("Account started", "success");
+      } else {
+        await callHost("stopProfile", { id });
+        state.runningIds.delete(id);
+        toast("Account stopped", "info");
+      }
+      renderProfiles();
+      loadDashboard();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  $("btnTestConnection")?.addEventListener("click", async () => {
+    const el = $("dashConnStatus");
+    if (el) el.textContent = "Testing connection to server...";
+    try {
+      const r = await callHost("testConnection");
+      if (el) {
+        el.textContent = r.message;
+        el.style.color = r.ok ? "#4ade80" : "#f87171";
+      }
+      toast(r.message, r.ok ? "success" : "error");
+    } catch (err) {
+      if (el) { el.textContent = err.message; el.style.color = "#f87171"; }
+      toast(err.message, "error");
+    }
+  });
+
+  async function doGlobalSyncPull() {
+    try {
+      const sync = await callHost("cloudSyncPull");
+      state.profiles = sync.profiles || [];
+      state.proxies = sync.proxies || [];
+      renderProfiles();
+      renderProxies();
+      loadDashboard();
+      toast(sync.message || "Synced from server", "success");
+    } catch (err) { toast(err.message, "error"); }
+  }
+
+  $("btnGlobalSync")?.addEventListener("click", doGlobalSyncPull);
+
   async function doCloudLogout() {
     const res = await callHost("cloudLogout");
     state.cloudAuth = res.auth;
@@ -756,21 +850,13 @@
     toast("Signed out", "info");
   }
 
-  $("btnCloudLogout").addEventListener("click", doCloudLogout);
+  $("btnGlobalLogout")?.addEventListener("click", doCloudLogout);
+  $("btnCloudLogout")?.addEventListener("click", doCloudLogout);
   $("btnSidebarLogout")?.addEventListener("click", doCloudLogout);
 
-  $("btnCloudSyncPull").addEventListener("click", async () => {
-    try {
-      const sync = await callHost("cloudSyncPull");
-      state.profiles = sync.profiles || [];
-      state.proxies = sync.proxies || [];
-      renderProfiles();
-      renderProxies();
-      toast(sync.message || "Synced!", "success");
-    } catch (err) { toast(err.message, "error"); }
-  });
+  $("btnCloudSyncPull")?.addEventListener("click", doGlobalSyncPull);
 
-  $("btnCloudPushAll").addEventListener("click", async () => {
+  $("btnCloudPushAll")?.addEventListener("click", async () => {
     try {
       const res = await callHost("cloudPushAll");
       toast(res.message || "Uploaded!", "success");

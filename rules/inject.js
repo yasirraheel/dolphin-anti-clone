@@ -878,9 +878,72 @@
     }
   }
 
+  function isFlowAboutPage() {
+    if (!FLOW_HOST) return false;
+    const p = (location.pathname.replace(/\/+$/, "") || "/").toLowerCase();
+    return p === "/about" || p.startsWith("/about/") || p === "/fx/tools/flow/about";
+  }
+
+  function handleFlowAboutPage() {
+    if (!isFlowAboutPage()) {
+      try { sessionStorage.removeItem("__ad_about_retries__"); } catch (_) {}
+      return false;
+    }
+    const maxRetries = 3;
+    let tries = 0;
+    try { tries = parseInt(sessionStorage.getItem("__ad_about_retries__") || "0", 10) || 0; } catch (_) {}
+
+    if (tries < maxRetries) {
+      try { sessionStorage.setItem("__ad_about_retries__", String(tries + 1)); } catch (_) {}
+      location.replace("https://flow.google.com/");
+      return true;
+    }
+
+    // After 3 retries still landing on /about, show a clean human error screen (no long dashes!)
+    const errId = "__ad_flow_about_error__";
+    if (document.getElementById(errId)) return true;
+    const host = document.createElement("div");
+    host.id = errId;
+    host.style.cssText =
+      "position:fixed;inset:0;z-index:2147483647;background:#151619;color:#e6e8ec;" +
+      "display:flex;align-items:center;justify-content:center;padding:24px;font-family:'Segoe UI',system-ui,sans-serif;";
+    const shadow = host.attachShadow({ mode: "open" });
+
+    const card = document.createElement("div");
+    card.style.cssText =
+      "max-width:460px;width:100%;background:#1b1c20;border:1px solid #2c2f36;border-radius:12px;" +
+      "padding:32px 28px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.45);";
+
+    const h = document.createElement("h2");
+    h.style.cssText = "margin:0 0 12px;font-size:21px;font-weight:700;color:#fff;";
+    h.textContent = "Cannot open Google Flow right now";
+
+    const p = document.createElement("p");
+    p.style.cssText = "margin:0 0 22px;font-size:14.5px;line-height:1.55;color:#b4b9c4;";
+    p.textContent = "Your IP address seems blocked or suspicious, so Flow is redirecting back to the about page. Please turn your router off and back on, change your IP, or connect a VPN and try again.";
+
+    const btn = document.createElement("button");
+    btn.textContent = "Try Again";
+    btn.style.cssText =
+      "height:42px;padding:0 24px;border-radius:8px;border:none;background:#2b7fff;color:#fff;" +
+      "font-size:14.5px;font-weight:600;cursor:pointer;";
+    btn.onclick = () => {
+      try { sessionStorage.removeItem("__ad_about_retries__"); } catch (_) {}
+      location.replace("https://flow.google.com/");
+    };
+
+    card.appendChild(h);
+    card.appendChild(p);
+    card.appendChild(btn);
+    shadow.appendChild(card);
+    (document.body || document.documentElement)?.appendChild(host);
+    return true;
+  }
+
   function applyFlowIsolation(rule) {
     const cfg = rule.flowIsolation;
     if (!cfg || !cfg.enabled) return;
+    if (handleFlowAboutPage()) return;
     const headerHeight = Number(cfg.headerHeight || 64);
 
     hideNativeHomeProjects();

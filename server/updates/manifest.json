@@ -1,12 +1,12 @@
 {
-    "appSha256":  "",
+    "appSha256":  "835E10D5E76DDB16F52BBCAA6BC5D526DF5000BA249C592DE1A4CA07E1C298D3",
     "engineVersion":  "148.0.7778.215",
-    "appVersion":  "1.0.0",
-    "releaseNotes":  "CRITICAL FIX: Remove infinite /api/credits recursive loop inside scheduleApply() + keep Flow direct fetch()",
-    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-17.zip",
+    "appVersion":  "1.0.1",
+    "releaseNotes":  "Dashboard with Test Connection, Accounts rename, global Sync Now/Sign out, pre-launch Hostinger check + fresh pull, Flow /about auto-redirect guard",
+    "rulesUrl":  "https://antidetect.previewforge.online/updates/rules-18.zip",
     "engineSha256":  "",
-    "rulesVersion":  "17",
-    "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.0.zip",
+    "rulesVersion":  "18",
+    "appUrl":  "https://antidetect.previewforge.online/updates/app-1.0.1.zip",
     "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "F155F95DD6873E8F950E96E9876FB405B96427119B83CDEC420755AACA219169"
+    "rulesSha256":  "0A37D22E00FC809FA96B32D41B45FA10254C7B0232BC4FBCEDC199C93A3AA60A"
 }

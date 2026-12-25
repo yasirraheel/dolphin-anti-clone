@@ -202,6 +202,37 @@ public sealed class CloudSyncService
         await DeleteAsync(ApiBaseUrl, $"/api/bookmarks/{id}", Session!.Token);
     }
 
+    public async Task<(bool Ok, string Message)> TestConnectionAsync()
+    {
+        try
+        {
+            var url = $"{ApiBaseUrl.TrimEnd('/')}/api/health";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            using var resp = await _http.SendAsync(req, cts.Token);
+            if (resp.IsSuccessStatusCode)
+                return (true, "Server connection is working properly.");
+            if ((int)resp.StatusCode == 403 || (int)resp.StatusCode == 429)
+                return (false, "Your IP address seems blocked or suspicious. Please turn your router off and back on, change your IP, or connect a VPN and try again.");
+            return (false, $"Server responded with error ({(int)resp.StatusCode}). Please check your internet or try changing your IP.");
+        }
+        catch
+        {
+            return (false, "Could not reach the server. Your IP address may be blocked or suspicious. Please turn your router off and back on, change your IP, or connect a VPN and try again.");
+        }
+    }
+
+    public async Task<(int Credits, int GenerationCost, bool Unlimited)> GetMyCreditsAsync()
+    {
+        EnsureAuth();
+        var json = await GetAsync(ApiBaseUrl, "/api/credits", Session!.Token);
+        using var doc = JsonDocument.Parse(json);
+        var credits = doc.RootElement.TryGetProperty("credits", out var cEl) ? cEl.GetInt32() : 0;
+        var cost = doc.RootElement.TryGetProperty("generationCost", out var gEl) ? gEl.GetInt32() : 10;
+        var unlimited = doc.RootElement.TryGetProperty("unlimited", out var uEl) && uEl.GetBoolean();
+        return (credits, cost, unlimited);
+    }
+
     public async Task AdminAssignProfilesAsync(int userId, List<string> assignedProfileIds)
     {
         EnsureAuth();
