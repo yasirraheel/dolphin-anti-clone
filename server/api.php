@@ -17,7 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 
 $method = $_SERVER['REQUEST_METHOD'];
 $uriPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-$route = preg_replace('#^/api/?#', '', $uriPath);
+$route = preg_replace('#^/(?:api/)?vault/(?:api/)?#', '', $uriPath);
+$route = preg_replace('#^/?api/?#', '', $route ?? '');
 $route = trim($route ?? '', '/');
 
 try {

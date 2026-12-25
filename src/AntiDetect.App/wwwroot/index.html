@@ -33,24 +33,29 @@
       <div class="gate-brand">
         <div class="brand-logo" id="gateLogo2"></div>
         <div>
-          <h2 id="gateTitle2">AntiDetect</h2>
-          <div class="muted" style="font-size:11px;">Sign in to access your browser profiles</div>
+          <h2 id="gateTitle2">ProfileVault</h2>
+          <div class="gate-subtitle">Encrypted Personal Client Vault</div>
         </div>
       </div>
-      <label style="margin-top:14px;">Email
-        <input type="text" id="gateEmail" placeholder="you@company.com" autocomplete="username" />
+      <div class="gate-section-label">Sign In</div>
+      <label class="gate-label">Email <span class="req">*</span>
+        <input type="text" id="gateEmail" placeholder="owner@profilevault.com" autocomplete="username" />
       </label>
-      <label style="margin-top:10px;">Password
+      <label class="gate-label">Password <span class="req">*</span>
         <input type="password" id="gatePassword" placeholder="Enter your password" autocomplete="current-password" />
       </label>
-      <div id="gate2faBox" style="display:none;margin-top:10px;">
-        <label>6-digit Authenticator Code (2FA)
+      <div id="gate2faBox" style="display:none;">
+        <label class="gate-label">6-Digit Authenticator Code (2FA)
           <input type="text" id="gate2faCode" placeholder="123456" maxlength="6" />
         </label>
       </div>
-      <div class="muted" id="gateError" style="color:#f87171;margin-top:10px;min-height:16px;"></div>
-      <button class="btn btn-primary" style="width:100%;height:36px;margin-top:8px;" id="btnGateLogin">Sign in</button>
-      <button class="btn btn-primary" style="width:100%;height:36px;margin-top:8px;display:none;" id="btnGateVerify2fa">Verify 2FA &amp; Sign in</button>
+      <div class="gate-error" id="gateError"></div>
+      <button class="btn btn-primary gate-submit" id="btnGateLogin">Unlock Vault</button>
+      <button class="btn btn-primary gate-submit" style="display:none;" id="btnGateVerify2fa">Verify 2FA &amp; Unlock</button>
+      <div class="gate-foot">
+        <span class="gate-foot-dot"></span>
+        <span>Encrypted Vault · Only encrypted data on the server</span>
+      </div>
     </div>
   </div>
 
