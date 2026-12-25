@@ -398,7 +398,71 @@ public sealed class CloudSyncService
     public async Task PushProfileAsync(BrowserProfile profile)
     {
         if (!IsAuthenticated) return;
-        await PostAsync(ApiBaseUrl, "/api/profiles/save", profile, Session!.Token);
+        var encryptedCreds = EncryptVaultCredentials(profile);
+        var wire = new
+        {
+            id = profile.Id,
+            name = profile.Name,
+            status = profile.Status,
+            notes = profile.Notes,
+            tags = profile.Tags,
+            folder = profile.Folder,
+            platform = profile.Platform,
+            platformVersion = profile.PlatformVersion,
+            browserBrand = profile.BrowserBrand,
+            cpuCores = profile.CpuCores,
+            seed = profile.Seed,
+            timezone = profile.Timezone,
+            language = profile.Language,
+            country = profile.Country,
+            startUrl = profile.StartUrl,
+            proxyId = profile.ProxyId,
+            proxyOverride = profile.ProxyOverride,
+            allowedUrls = profile.AllowedUrls,
+            debugPort = profile.DebugPort,
+            lastLaunchedAt = profile.LastLaunchedAt,
+            createdAt = profile.CreatedAt,
+            vaultCredsEncrypted = encryptedCreds
+            // Plaintext accountUsername / accountPassword / totpSecret / backupCodes are NEVER sent to server
+        };
+        await PostAsync(ApiBaseUrl, "/api/profiles/save", wire, Session!.Token);
+    }
+
+    public string EncryptVaultCredentials(BrowserProfile profile)
+    {
+        if (string.IsNullOrWhiteSpace(profile.AccountUsername) &&
+            string.IsNullOrWhiteSpace(profile.AccountPassword) &&
+            string.IsNullOrWhiteSpace(profile.TotpSecret) &&
+            string.IsNullOrWhiteSpace(profile.BackupCodes))
+        {
+            return "";
+        }
+        var payload = JsonSerializer.Serialize(new
+        {
+            u = profile.AccountUsername ?? "",
+            p = profile.AccountPassword ?? "",
+            t = profile.TotpSecret ?? "",
+            b = profile.BackupCodes ?? ""
+        });
+        var key = DeriveProfileSyncKey(ApiBaseUrl, profile.Id);
+        return EncryptAesGcm(payload, key);
+    }
+
+    public void DecryptVaultCredentialsInto(BrowserProfile profile)
+    {
+        if (string.IsNullOrWhiteSpace(profile.VaultCredsEncrypted)) return;
+        try
+        {
+            var key = DeriveProfileSyncKey(ApiBaseUrl, profile.Id);
+            var plain = DecryptAesGcm(profile.VaultCredsEncrypted, key);
+            using var doc = JsonDocument.Parse(plain);
+            var r = doc.RootElement;
+            if (r.TryGetProperty("u", out var uEl)) profile.AccountUsername = uEl.GetString() ?? "";
+            if (r.TryGetProperty("p", out var pEl)) profile.AccountPassword = pEl.GetString() ?? "";
+            if (r.TryGetProperty("t", out var tEl)) profile.TotpSecret = tEl.GetString() ?? "";
+            if (r.TryGetProperty("b", out var bEl)) profile.BackupCodes = bEl.GetString() ?? "";
+        }
+        catch { }
     }
 
     public async Task DeleteProfileRemoteAsync(string profileId)
@@ -479,6 +543,9 @@ public sealed class CloudSyncService
         using var pDoc = JsonDocument.Parse(pRes);
         var remoteProfiles = pDoc.RootElement.GetProperty("profiles").Deserialize<List<BrowserProfile>>(JsonOptions)
                        ?? new List<BrowserProfile>();
+
+        foreach (var rp in remoteProfiles)
+            DecryptVaultCredentialsInto(rp);
 
         var pxRes = await GetAsync(ApiBaseUrl, "/api/proxies", Session.Token);
         using var pxDoc = JsonDocument.Parse(pxRes);

@@ -500,6 +500,7 @@ try {
                 'startUrl' => $r['start_url'],
                 'proxyId' => $r['proxy_id'],
                 'proxyOverride' => $r['proxy_override'],
+                'vaultCredsEncrypted' => (string)($r['vault_creds_encrypted'] ?? ''),
                 'lastLaunchedAt' => !empty($r['last_launched_at']) ? gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$r['last_launched_at'])) : null,
                 'createdAt' => !empty($r['created_at']) ? gmdate('Y-m-d\TH:i:s\Z', strtotime((string)$r['created_at'])) : gmdate('Y-m-d\TH:i:s\Z'),
                 'cookieCount' => (int)$r['cookie_count'],
@@ -540,8 +541,8 @@ try {
             'INSERT INTO vault_profiles
              (id, user_id, name, notes, tags_json, allowed_urls_json, folder, platform, platform_version, browser_brand,
               cpu_cores, seed, timezone, language, country, start_url, proxy_id, proxy_override,
-              last_launched_at, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              vault_creds_encrypted, last_launched_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                name = VALUES(name),
                notes = VALUES(notes),
@@ -559,6 +560,7 @@ try {
                start_url = VALUES(start_url),
                proxy_id = VALUES(proxy_id),
                proxy_override = VALUES(proxy_override),
+               vault_creds_encrypted = VALUES(vault_creds_encrypted),
                last_launched_at = VALUES(last_launched_at)'
         );
         $stmt->execute([
@@ -580,6 +582,7 @@ try {
             (string)($p['startUrl'] ?? 'https://browserleaks.com/ip'),
             !empty($p['proxyId']) ? (string)$p['proxyId'] : null,
             (string)($p['proxyOverride'] ?? ''),
+            (string)($p['vaultCredsEncrypted'] ?? ''),
             $lastLaunched,
             $createdAt,
         ]);

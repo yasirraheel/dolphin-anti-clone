@@ -264,6 +264,7 @@
                     : '<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M6.5 4.86a1.5 1.5 0 0 1 2.27-1.29l10.67 6.39a1.5 1.5 0 0 1 0 2.58L8.77 18.93A1.5 1.5 0 0 1 6.5 17.64V4.86z"/></svg><span>Start</span>'}
                 </button>
                 <div class="action-icons admin-only">
+                  ${p.totpSecret ? `<button class="totp-row-btn" data-action="copy2fa" data-id="${escapeHtml(p.id)}" title="Copy live 2FA code">2FA</button>` : ""}
                   <button class="row-icon-btn" data-action="edit" data-id="${escapeHtml(p.id)}" title="Edit profile">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
                   </button>
@@ -343,12 +344,93 @@
     $("pAllowedUrls").value = profile && Array.isArray(profile.allowedUrls) ? profile.allowedUrls.join("\n") : "";
     $("pTags").value = profile ? (profile.tags || []).join(", ") : "";
     $("pNotes").value = profile ? (profile.notes || "") : "";
+    if ($("pAccUser")) $("pAccUser").value = profile ? (profile.accountUsername || "") : "";
+    if ($("pAccPass")) { $("pAccPass").value = profile ? (profile.accountPassword || "") : ""; $("pAccPass").type = "password"; }
+    if ($("btnToggleAccPass")) $("btnToggleAccPass").textContent = "Show";
+    if ($("pTotpSecret")) $("pTotpSecret").value = profile ? (profile.totpSecret || "") : "";
+    if ($("pBackupCodes")) $("pBackupCodes").value = profile ? (profile.backupCodes || "") : "";
+    startTotpPreviewTimer();
     $("pCookies").value = "";
     $("profileModal").style.display = "flex";
   }
 
   function closeProfileModal() {
+    stopTotpPreviewTimer();
     $("profileModal").style.display = "none";
+  }
+
+  // ---- Pure WebCrypto RFC 6238 TOTP (Google Authenticator compatible, offline) ----
+  let totpInterval = null;
+  function base32ToBytes(secret) {
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    const cleaned = String(secret || "").toUpperCase().replace(/[^A-Z2-7]/g, "");
+    if (!cleaned) return null;
+    let bits = "";
+    for (let i = 0; i < cleaned.length; i++) {
+      const val = alphabet.indexOf(cleaned[i]);
+      if (val < 0) return null;
+      bits += val.toString(2).padStart(5, "0");
+    }
+    const bytes = [];
+    for (let i = 0; i + 8 <= bits.length; i += 8) {
+      bytes.push(parseInt(bits.slice(i, i + 8), 2));
+    }
+    return bytes.length ? new Uint8Array(bytes) : null;
+  }
+
+  async function generateTotpCode(secret) {
+    const keyBytes = base32ToBytes(secret);
+    if (!keyBytes) return null;
+    const counter = Math.floor(Date.now() / 1000 / 30);
+    const counterBuf = new ArrayBuffer(8);
+    const view = new DataView(counterBuf);
+    view.setUint32(4, counter, false);
+    const cryptoKey = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+    const sig = new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, counterBuf));
+    const offset = sig[sig.length - 1] & 0x0f;
+    const bin =
+      ((sig[offset] & 0x7f) << 24) |
+      ((sig[offset + 1] & 0xff) << 16) |
+      ((sig[offset + 2] & 0xff) << 8) |
+      (sig[offset + 3] & 0xff);
+    return String(bin % 1000000).padStart(6, "0");
+  }
+
+  async function refreshTotpPreview() {
+    const secretEl = $("pTotpSecret");
+    const box = $("pTotpLiveBox");
+    const codeEl = $("pTotpLiveCode");
+    const secEl = $("pTotpSeconds");
+    const barEl = $("pTotpBar");
+    if (!secretEl || !box || !codeEl) return;
+    const secret = secretEl.value.trim();
+    if (!secret) {
+      box.style.display = "none";
+      return;
+    }
+    box.style.display = "flex";
+    const rem = 30 - (Math.floor(Date.now() / 1000) % 30);
+    if (secEl) secEl.textContent = `${rem}s`;
+    if (barEl) barEl.style.width = `${(rem / 30) * 100}%`;
+    try {
+      const code = await generateTotpCode(secret);
+      codeEl.textContent = code ? `${code.slice(0, 3)} ${code.slice(3)}` : "INVALID";
+    } catch {
+      codeEl.textContent = "INVALID";
+    }
+  }
+
+  function startTotpPreviewTimer() {
+    stopTotpPreviewTimer();
+    refreshTotpPreview();
+    totpInterval = setInterval(refreshTotpPreview, 1000);
+  }
+
+  function stopTotpPreviewTimer() {
+    if (totpInterval) {
+      clearInterval(totpInterval);
+      totpInterval = null;
+    }
   }
 
   function fillSettingsForm() {
@@ -936,6 +1018,29 @@
     $("pSeed").value = Math.floor(10000 + Math.random() * 900000000);
   });
 
+  $("pTotpSecret")?.addEventListener("input", refreshTotpPreview);
+  $("btnToggleAccPass")?.addEventListener("click", () => {
+    const inp = $("pAccPass");
+    const btn = $("btnToggleAccPass");
+    if (!inp || !btn) return;
+    if (inp.type === "password") { inp.type = "text"; btn.textContent = "Hide"; }
+    else { inp.type = "password"; btn.textContent = "Show"; }
+  });
+  $("btnCopyAccPass")?.addEventListener("click", async () => {
+    const val = $("pAccPass")?.value || "";
+    if (!val) { toast("Password is empty", "info"); return; }
+    await navigator.clipboard.writeText(val);
+    toast("Password copied!", "success");
+  });
+  $("btnCopyTotp")?.addEventListener("click", async () => {
+    const secret = $("pTotpSecret")?.value.trim() || "";
+    const code = await generateTotpCode(secret);
+    if (!code) { toast("Enter a valid Base32 2FA key first", "error"); return; }
+    await navigator.clipboard.writeText(code);
+    const rem = 30 - (Math.floor(Date.now() / 1000) % 30);
+    toast(`2FA code copied: ${code.slice(0, 3)} ${code.slice(3)} (${rem}s left)`, "success");
+  });
+
   $("btnSaveProfile").addEventListener("click", async () => {
     const profile = {
       id: $("pId").value || undefined,
@@ -952,7 +1057,11 @@
       startUrl: $("pStartUrl").value.trim(),
       allowedUrls: $("pAllowedUrls").value.split(/\r?\n/).map((u) => u.trim()).filter(Boolean),
       tags: $("pTags").value.split(",").map((t) => t.trim()).filter(Boolean),
-      notes: $("pNotes").value.trim()
+      notes: $("pNotes").value.trim(),
+      accountUsername: $("pAccUser") ? $("pAccUser").value.trim() : "",
+      accountPassword: $("pAccPass") ? $("pAccPass").value : "",
+      totpSecret: $("pTotpSecret") ? $("pTotpSecret").value.trim() : "",
+      backupCodes: $("pBackupCodes") ? $("pBackupCodes").value.trim() : ""
     };
     try {
       const res = await callHost("saveProfile", profile);
@@ -1050,6 +1159,14 @@
           btn.innerHTML = origHtml;
           throw stopErr;
         }
+      } else if (action === "copy2fa") {
+        const p = state.profiles.find((x) => x.id === id);
+        if (!p || !p.totpSecret) { toast("No 2FA key saved for this profile", "error"); return; }
+        const code = await generateTotpCode(p.totpSecret);
+        if (!code) { toast("Invalid 2FA Base32 secret key", "error"); return; }
+        await navigator.clipboard.writeText(code);
+        const rem = 30 - (Math.floor(Date.now() / 1000) % 30);
+        toast(`2FA code copied: ${code.slice(0, 3)} ${code.slice(3)} (${rem}s left)`, "success");
       } else if (action === "edit") {
         const p = state.profiles.find((x) => x.id === id);
         if (p) openProfileModal(p);

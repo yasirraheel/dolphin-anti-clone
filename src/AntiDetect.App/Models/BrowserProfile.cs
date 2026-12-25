@@ -103,4 +103,20 @@ public sealed class BrowserProfile
 
     [JsonPropertyName("createdAt")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // Personal vault credentials — ALWAYS encrypted with AES-256-GCM before leaving this PC
+    [JsonPropertyName("vaultCredsEncrypted")]
+    public string VaultCredsEncrypted { get; set; } = "";
+
+    [JsonPropertyName("accountUsername")]
+    public string AccountUsername { get; set; } = "";
+
+    [JsonPropertyName("accountPassword")]
+    public string AccountPassword { get; set; } = "";
+
+    [JsonPropertyName("totpSecret")]
+    public string TotpSecret { get; set; } = "";
+
+    [JsonPropertyName("backupCodes")]
+    public string BackupCodes { get; set; } = "";
 }
