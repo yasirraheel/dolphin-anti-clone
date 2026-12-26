@@ -2308,20 +2308,55 @@ input[type="checkbox"] {
 }
 
 
-/* ---- v1.0.43 Fix Dashboard stat cards crushing/overlapping Your Profiles ---- */
+/* ---- v1.0.44 Fix #view-dashboard always visible + compact non-nested stat cards ---- */
 #view-dashboard {
+  display: none !important;
+}
+#view-dashboard.active {
+  display: block !important;
   overflow-y: auto !important;
-  display: flex;
-  flex-direction: column;
+  padding-bottom: 24px !important;
 }
 #view-dashboard .card-grid {
-  flex: 0 0 auto !important;
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)) !important;
+  gap: 12px !important;
+  padding: 16px 22px 14px !important;
   overflow: visible !important;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) !important;
 }
-#view-dashboard .panel-card,
+#view-dashboard .card-grid .panel-card {
+  padding: 14px 16px !important;
+  gap: 6px !important;
+  border-radius: 12px !important;
+  min-height: 0 !important;
+}
+#view-dashboard .card-grid .panel-card h3 {
+  padding-bottom: 8px !important;
+  margin-bottom: 6px !important;
+  font-size: 11px !important;
+}
+#view-dashboard #dashProfilesCount,
+#view-dashboard #dashProxiesCount {
+  font-size: 26px !important;
+  line-height: 1.1 !important;
+  margin: 2px 0 !important;
+}
+#view-dashboard #dashUserDetails {
+  font-size: 12.5px !important;
+  line-height: 1.5 !important;
+}
+#view-dashboard #dashConnStatus {
+  font-size: 12.5px !important;
+  margin-bottom: 8px !important;
+}
+#view-dashboard #btnTestConnection {
+  height: 32px !important;
+  padding: 0 14px !important;
+  font-size: 12.5px !important;
+}
 #view-dashboard .dash-profiles-card {
-  flex: 0 0 auto !important;
+  margin: 0 22px 0 !important;
+  padding: 16px 18px !important;
   overflow: visible !important;
 }
 #pxStdFields[style*="display: none"],
