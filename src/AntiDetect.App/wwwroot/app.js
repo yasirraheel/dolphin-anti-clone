@@ -322,7 +322,10 @@
     if (!c) return "";
     if (Array.isArray(window.__PV_COUNTRIES)) {
       const hit = window.__PV_COUNTRIES.find((x) => x.value.toUpperCase() === c);
-      if (hit && hit.label) return hit.label.split("(")[0].trim();
+      if (hit && hit.label) {
+        const m = hit.label.match(/\(([^)]+)\)/);
+        return m ? m[1].trim() : hit.label.trim();
+      }
     }
     return c;
   }
@@ -1166,6 +1169,23 @@
     }
   };
 
+  $("pProxyId")?.addEventListener("change", () => {
+    const pxId = $("pProxyId").value;
+    if (!pxId) return;
+    const px = state.proxies.find((x) => x.id === pxId);
+    if (!px || !px.country) return;
+    const code = String(px.country).trim().toUpperCase();
+    const pCountryEl = $("pCountry");
+    if (pCountryEl) {
+      pCountryEl.value = code;
+      pCountryEl.dispatchEvent(new Event("change", { bubbles: true }));
+      const cWrap = pCountryEl.closest(".pv-select-wrap");
+      if (cWrap) cWrap.classList.remove("open");
+    }
+    const tzEl = $("pTimezone");
+    toast(`Matched Country (${getCountryFullName(code)})${tzEl && tzEl.value ? " & Timezone (" + tzEl.value + ")" : ""}!`, "success");
+  });
+
   $("pPurpose")?.addEventListener("change", () => {
     const key = $("pPurpose").value;
     const preset = PURPOSE_PRESETS[key];
@@ -1520,13 +1540,7 @@
 
   function getAutoProxyName(countryCode) {
     const code = String(countryCode || "").trim().toUpperCase();
-    let baseName = code || "Proxy";
-    if (Array.isArray(window.__PV_COUNTRIES)) {
-      const hit = window.__PV_COUNTRIES.find((c) => c.value.toUpperCase() === code);
-      if (hit && hit.label) {
-        baseName = hit.label.split("(")[0].trim() || baseName;
-      }
-    }
+    const baseName = getCountryFullName(code) || code || "Proxy";
     const existingNames = new Set((state.proxies || []).map((px) => String(px.name || "").trim().toLowerCase()));
     if (!existingNames.has(baseName.toLowerCase())) return baseName;
     let n = 2;
@@ -1826,6 +1840,23 @@
       const cur = sel.options[sel.selectedIndex];
       label.textContent = cur ? cur.textContent : "Select...";
       menu.replaceChildren();
+      let searchInput = null;
+      if (sel.id === "pProxyId" && opts.length > 5) {
+        searchInput = document.createElement("input");
+        searchInput.type = "text";
+        searchInput.className = "pv-select-search";
+        searchInput.placeholder = "Search proxy or country...";
+        searchInput.setAttribute("spellcheck", "false");
+        searchInput.addEventListener("click", (e) => e.stopPropagation());
+        searchInput.addEventListener("mousedown", (e) => e.stopPropagation());
+        searchInput.addEventListener("input", () => {
+          const q = searchInput.value.trim().toLowerCase();
+          menu.querySelectorAll(".pv-select-option").forEach((el) => {
+            el.style.display = (!q || el.textContent.toLowerCase().includes(q)) ? "" : "none";
+          });
+        });
+        menu.appendChild(searchInput);
+      }
       opts.forEach((opt, i) => {
         const item = document.createElement("div");
         item.className = "pv-select-option" + (i === sel.selectedIndex ? " selected" : "");

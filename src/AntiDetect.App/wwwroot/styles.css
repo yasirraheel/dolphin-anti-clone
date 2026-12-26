@@ -2165,17 +2165,35 @@ input[type="checkbox"] {
 
 /* ---- v1.0.35 Partitioned Proxies Table Card & Styled Rows ---- */
 #view-proxies .proxies-section-wrap {
-  padding: 20px 22px 28px;
+  padding: 20px 22px 32px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
 }
 #view-proxies .proxies-card {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 12px;
-  overflow: hidden;
+  overflow: visible !important;
+  flex: 0 0 auto !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+.pv-select-search {
+  width: calc(100% - 16px) !important;
+  height: 38px !important;
+  margin: 8px 8px 4px !important;
+  padding: 0 12px !important;
+  font-size: 13.5px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--accent-border) !important;
+  background: color-mix(in srgb, var(--bg-primary) 85%, #000 15%) !important;
+  color: #fff !important;
+  position: sticky;
+  top: 6px;
+  z-index: 2;
 }
 #view-proxies .proxies-card .data-table {
   margin: 0 !important;
