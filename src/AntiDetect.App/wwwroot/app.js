@@ -343,6 +343,7 @@
     $("pStartUrl").value = profile ? (profile.startUrl || "") : (state.settings.defaultStartUrl || "https://browserleaks.com/ip");
     $("pAllowedUrls").value = profile && Array.isArray(profile.allowedUrls) ? profile.allowedUrls.join("\n") : "";
     $("pTags").value = profile ? (profile.tags || []).join(", ") : "";
+    if ($("pBookmarks")) $("pBookmarks").value = profile ? (profile.profileBookmarks || "") : "";
     $("pNotes").value = profile ? (profile.notes || "") : "";
     if ($("pAccUser")) $("pAccUser").value = profile ? (profile.accountUsername || "") : "";
     if ($("pAccPass")) { $("pAccPass").value = profile ? (profile.accountPassword || "") : ""; $("pAccPass").type = "password"; }
@@ -1014,6 +1015,20 @@
   $("btnEmptyCreate").addEventListener("click", () => openProfileModal());
   $("btnCloseProfileModal").addEventListener("click", closeProfileModal);
   $("btnCancelProfile").addEventListener("click", closeProfileModal);
+
+  // Close drawer/modal when clicking outside the form on the backdrop (or pressing Escape)
+  $("profileModal")?.addEventListener("mousedown", (e) => {
+    if (e.target === $("profileModal")) closeProfileModal();
+  });
+  $("proxyModal")?.addEventListener("mousedown", (e) => {
+    if (e.target === $("proxyModal")) $("proxyModal").style.display = "none";
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if ($("profileModal")?.style.display === "flex") closeProfileModal();
+      if ($("proxyModal")?.style.display === "flex") $("proxyModal").style.display = "none";
+    }
+  });
   $("btnRandomSeed").addEventListener("click", () => {
     $("pSeed").value = Math.floor(10000 + Math.random() * 900000000);
   });
@@ -1061,7 +1076,8 @@
       accountUsername: $("pAccUser") ? $("pAccUser").value.trim() : "",
       accountPassword: $("pAccPass") ? $("pAccPass").value : "",
       totpSecret: $("pTotpSecret") ? $("pTotpSecret").value.trim() : "",
-      backupCodes: $("pBackupCodes") ? $("pBackupCodes").value.trim() : ""
+      backupCodes: $("pBackupCodes") ? $("pBackupCodes").value.trim() : "",
+      profileBookmarks: $("pBookmarks") ? $("pBookmarks").value.trim() : ""
     };
     try {
       const res = await callHost("saveProfile", profile);

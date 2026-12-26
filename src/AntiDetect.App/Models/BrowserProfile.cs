@@ -119,4 +119,8 @@ public sealed class BrowserProfile
 
     [JsonPropertyName("backupCodes")]
     public string BackupCodes { get; set; } = "";
+
+    // Optional per-profile bookmarks (one per line: "Title | https://url" or "https://url")
+    [JsonPropertyName("profileBookmarks")]
+    public string ProfileBookmarks { get; set; } = "";
 }

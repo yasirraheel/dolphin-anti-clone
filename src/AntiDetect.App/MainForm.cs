@@ -267,6 +267,7 @@ public sealed class MainForm : Form
                               ?? throw new InvalidOperationException("Profile not found.");
 
                 // Best-effort cloud sync for personal vault (never wipes local profiles or blocks offline launch)
+                var globalBookmarks = new List<SharedBookmarkItem>();
                 if (_cloudSync.IsAuthenticated)
                 {
                     try
@@ -288,8 +289,7 @@ public sealed class MainForm : Form
 
                             try
                             {
-                                var sharedBookmarks = await _cloudSync.ListBookmarksAsync();
-                                BrowserLauncher.ApplySharedBookmarks(_storage.GetProfileDataDir(profile.Id), sharedBookmarks);
+                                globalBookmarks = await _cloudSync.ListBookmarksAsync();
                             }
                             catch { }
                         }
@@ -300,6 +300,51 @@ public sealed class MainForm : Form
                 // Re-read in case local state updated during sync
                 profiles = _storage.LoadProfiles();
                 profile = profiles.FirstOrDefault(p => p.Id == id) ?? profile;
+
+                // Merge global bookmarks + this profile's own bookmarks (deduplicated by URL)
+                try
+                {
+                    var mergedBookmarks = new List<SharedBookmarkItem>();
+                    var seenUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var gb in globalBookmarks)
+                    {
+                        if (!string.IsNullOrWhiteSpace(gb.Url) && seenUrls.Add(gb.Url.Trim()))
+                            mergedBookmarks.Add(gb);
+                    }
+                    if (!string.IsNullOrWhiteSpace(profile.ProfileBookmarks))
+                    {
+                        foreach (var rawLine in profile.ProfileBookmarks.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            var line = rawLine.Trim();
+                            if (string.IsNullOrWhiteSpace(line)) continue;
+                            string title;
+                            string url;
+                            var sep = line.IndexOf('|');
+                            if (sep >= 0)
+                            {
+                                title = line[..sep].Trim();
+                                url = line[(sep + 1)..].Trim();
+                            }
+                            else
+                            {
+                                url = line;
+                                title = line;
+                            }
+                            if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                                !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                            {
+                                url = "https://" + url;
+                            }
+                            if (seenUrls.Add(url))
+                                mergedBookmarks.Add(new SharedBookmarkItem { Title = string.IsNullOrWhiteSpace(title) ? url : title, Url = url });
+                        }
+                    }
+                    if (mergedBookmarks.Count > 0)
+                    {
+                        BrowserLauncher.ApplySharedBookmarks(_storage.GetProfileDataDir(profile.Id), mergedBookmarks);
+                    }
+                }
+                catch { }
                 var proxies = _storage.LoadProxies();
                 var proxy = string.IsNullOrWhiteSpace(profile.ProxyId)
                     ? null
