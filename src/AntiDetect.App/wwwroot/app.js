@@ -204,8 +204,20 @@
       .replace(/"/g, "&quot;");
   }
 
-  function purposeBadgeHtml(purpose) {
-    const key = String(purpose || "").toLowerCase();
+  function detectProfilePurpose(p) {
+    const explicit = String(p.purpose || "").toLowerCase().trim();
+    if (explicit) return explicit;
+    const text = `${p.name || ""} ${p.accountUsername || ""} ${p.startUrl || ""} ${p.profileBookmarks || ""}`.toLowerCase();
+    if (text.includes("gmail.com") || text.includes("mail.google") || text.includes("myaccount.google") || text.includes("google")) return "google";
+    if (text.includes("facebook.com") || text.includes("fb.com") || text.includes("adsmanager.facebook")) return "facebook";
+    if (text.includes("tiktok.com")) return "tiktok";
+    if (text.includes("youtube.com")) return "youtube";
+    if (text.includes("instagram.com")) return "instagram";
+    return "";
+  }
+
+  function purposeBadgeHtml(p) {
+    const key = detectProfilePurpose(p);
     const map = {
       google: { label: "Google", cls: "purpose-google" },
       facebook: { label: "Facebook", cls: "purpose-facebook" },
@@ -230,7 +242,7 @@
       if (filter === "running" && !running) return false;
       if (filter === "ready" && running) return false;
       if (!q) return true;
-      const hay = `${p.name} ${p.purpose || ""} ${p.notes} ${(p.tags || []).join(" ")} ${p.country}`.toLowerCase();
+      const hay = `${p.name} ${detectProfilePurpose(p)} ${p.notes} ${(p.tags || []).join(" ")} ${p.country}`.toLowerCase();
       return hay.includes(q);
     });
 
@@ -253,7 +265,7 @@
                 <div>
                   <div class="profile-title-row">
                     <span class="profile-title">${escapeHtml(p.name)}</span>
-                    ${purposeBadgeHtml(p.purpose)}
+                    ${purposeBadgeHtml(p)}
                   </div>
                   <div class="profile-sub">${escapeHtml(p.browserBrand)} · #${p.seed}</div>
                 </div>
