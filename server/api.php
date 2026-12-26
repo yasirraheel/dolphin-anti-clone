@@ -937,6 +937,7 @@ try {
             'password' => $r['password'],
             'country' => $r['country'],
             'changeIpUrl' => $r['change_ip_url'],
+            'wireguardEncrypted' => (string)($r['wireguard_encrypted'] ?? ''),
         ], $stmt->fetchAll());
         json_response(['proxies' => $proxies]);
     }
@@ -945,23 +946,31 @@ try {
         $user = require_auth();
         $px = json_input();
         $id = trim((string)($px['id'] ?? ''));
-        if ($id === '' || empty($px['host'])) {
+        $proto = strtolower((string)($px['protocol'] ?? 'http'));
+        $host = trim((string)($px['host'] ?? ''));
+        if ($proto === 'wireguard' && $host === '') {
+            $host = 'WireGuard Tunnel';
+        }
+        if ($id === '' || $host === '') {
             json_response(['error' => 'Proxy id and host are required.'], 400);
         }
+        $port = $proto === 'wireguard' ? 0 : max(1, (int)($px['port'] ?? 8080));
         $stmt = db()->prepare(
-            'INSERT INTO vault_proxies (id, user_id, name, protocol, host, port, username, password, country, change_ip_url)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            'INSERT INTO vault_proxies (id, user_id, name, protocol, host, port, username, password, country, change_ip_url, wireguard_encrypted)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                name = VALUES(name), protocol = VALUES(protocol), host = VALUES(host),
                port = VALUES(port), username = VALUES(username), password = VALUES(password),
-               country = VALUES(country), change_ip_url = VALUES(change_ip_url)'
+               country = VALUES(country), change_ip_url = VALUES(change_ip_url),
+               wireguard_encrypted = VALUES(wireguard_encrypted)'
         );
         $stmt->execute([
             $id, (int)$user['id'],
-            (string)($px['name'] ?? ''), (string)($px['protocol'] ?? 'http'),
-            (string)$px['host'], max(1, (int)($px['port'] ?? 8080)),
+            (string)($px['name'] ?? ''), $proto,
+            $host, $port,
             (string)($px['username'] ?? ''), (string)($px['password'] ?? ''),
             (string)($px['country'] ?? ''), (string)($px['changeIpUrl'] ?? ''),
+            (string)($px['wireguardEncrypted'] ?? ''),
         ]);
         json_response(['ok' => true, 'id' => $id]);
     }

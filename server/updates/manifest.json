@@ -1,12 +1,12 @@
 {
-  "appVersion": "1.0.11",
-  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.11.zip",
-  "appSha256": "FE6C2355DCA59AE712EA84812A23B76EB36F6FF3AAFCFB024E50BC2976D53BEE",
+  "appVersion": "1.0.12",
+  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.12.zip",
+  "appSha256": "AB9E03C6E7A860E20736ABDF59415B3B57A9634933B719E4BBA2F8E311D562A8",
   "engineVersion": "148.0.7778.215",
   "engineUrl": "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
   "engineSha256": "",
   "rulesVersion": "1",
   "rulesUrl": "https://antidetect.previewforge.online/vault/updates/rules-1.zip",
   "rulesSha256": "C504629DCE7F25A62F322332D054F9E7C7D1C837E40ECF05935CDADCC3514536",
-  "releaseNotes": "Light 662 KB update! Dashboard Saved Proxies card, partitioned Your Profiles list, live Proxy Test button returning real IP & location, and renamed Accounts to Profiles across ProfileVault."
+  "releaseNotes": "Light 663 KB update! End-to-end AES-256-GCM encrypted Surfshark/WireGuard cloud sync across PCs — all proxies auto-sync on Sync Now."
 }

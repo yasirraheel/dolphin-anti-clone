@@ -31,9 +31,13 @@ public sealed class ProxyConfig
     [JsonPropertyName("changeIpUrl")]
     public string ChangeIpUrl { get; set; } = "";
 
-    // Raw Surfshark / WireGuard .conf content when Protocol == "wireguard"
+    // Raw Surfshark / WireGuard .conf content when Protocol == "wireguard" (NEVER sent plaintext to server)
     [JsonPropertyName("wireGuardConfig")]
     public string WireGuardConfig { get; set; } = "";
+
+    // Client-side AES-256-GCM encrypted WireGuard .conf blob for cross-PC cloud sync
+    [JsonPropertyName("wireguardEncrypted")]
+    public string WireGuardEncrypted { get; set; } = "";
 
     public string ToServerArg()
     {

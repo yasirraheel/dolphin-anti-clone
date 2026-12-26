@@ -480,7 +480,38 @@ public sealed class CloudSyncService
     public async Task PushProxyAsync(ProxyConfig proxy)
     {
         if (!IsAuthenticated) return;
-        await PostAsync(ApiBaseUrl, "/api/proxies/save", proxy, Session!.Token);
+        var wgEnc = "";
+        if (!string.IsNullOrWhiteSpace(proxy.WireGuardConfig))
+        {
+            var key = DeriveProfileSyncKey(ApiBaseUrl, "proxy:" + proxy.Id);
+            wgEnc = EncryptAesGcm(proxy.WireGuardConfig, key);
+        }
+        var wire = new
+        {
+            id = proxy.Id,
+            name = proxy.Name,
+            protocol = proxy.Protocol,
+            host = proxy.Host,
+            port = proxy.Port,
+            username = proxy.Username,
+            password = proxy.Password,
+            country = proxy.Country,
+            changeIpUrl = proxy.ChangeIpUrl,
+            wireguardEncrypted = wgEnc
+            // Plaintext wireGuardConfig (PrivateKey) is NEVER sent to server
+        };
+        await PostAsync(ApiBaseUrl, "/api/proxies/save", wire, Session!.Token);
+    }
+
+    public void DecryptWireGuardInto(ProxyConfig proxy)
+    {
+        if (string.IsNullOrWhiteSpace(proxy.WireGuardEncrypted)) return;
+        try
+        {
+            var key = DeriveProfileSyncKey(ApiBaseUrl, "proxy:" + proxy.Id);
+            proxy.WireGuardConfig = DecryptAesGcm(proxy.WireGuardEncrypted, key);
+        }
+        catch { }
     }
 
     public async Task DeleteProxyRemoteAsync(string proxyId)
@@ -576,6 +607,9 @@ public sealed class CloudSyncService
         var remoteProxies = pxDoc.RootElement.GetProperty("proxies").Deserialize<List<ProxyConfig>>(JsonOptions)
                       ?? new List<ProxyConfig>();
 
+        foreach (var rx in remoteProxies)
+            DecryptWireGuardInto(rx);
+
         // 2. Preserve any locally created profiles OR still-dirty local edits
         var remoteProfileIds = new HashSet<string>(remoteProfiles.Select(p => p.Id));
         var localOnlyProfiles = localProfilesBefore.Where(p => !remoteProfileIds.Contains(p.Id)).ToList();
@@ -587,6 +621,11 @@ public sealed class CloudSyncService
 
         var remoteProxyIds = new HashSet<string>(remoteProxies.Select(p => p.Id));
         var localOnlyProxies = _storage.LoadProxies().Where(p => !remoteProxyIds.Contains(p.Id)).ToList();
+        // Auto-push any local-only proxies to the cloud (WireGuard .conf encrypted with AES-256-GCM)
+        foreach (var lpx in localOnlyProxies)
+        {
+            try { await PushProxyAsync(lpx); } catch { }
+        }
         var proxies = new List<ProxyConfig>(localOnlyProxies);
         proxies.AddRange(remoteProxies);
 
