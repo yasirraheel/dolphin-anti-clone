@@ -1478,19 +1478,72 @@
     return "";
   }
 
+  function getDefaultWgPrivateKey() {
+    const saved = (localStorage.getItem("pv_default_wg_pk") || "").trim();
+    if (saved && !saved.includes("insert_your_private_key_here")) return saved;
+    for (const px of (state.proxies || [])) {
+      const m = String(px.wireGuardConfig || "").match(/^\s*PrivateKey\s*=\s*(\S+)/im);
+      if (m && m[1] && !m[1].includes("insert_your_private_key_here") && m[1].length >= 40) {
+        return m[1];
+      }
+    }
+    return "";
+  }
+
+  function applyWgPrivateKeyIfNeeded(confText) {
+    const pk = getDefaultWgPrivateKey();
+    if (!pk) return { text: confText, replaced: false };
+    let replaced = false;
+    let out = String(confText || "");
+    if (out.includes("<insert_your_private_key_here>")) {
+      out = out.replace(/<insert_your_private_key_here>/g, pk);
+      replaced = true;
+    } else if (/^\s*PrivateKey\s*=\s*$/im.test(out)) {
+      out = out.replace(/^\s*PrivateKey\s*=\s*$/im, `PrivateKey = ${pk}`);
+      replaced = true;
+    }
+    return { text: out, replaced };
+  }
+
+  if ($("wgDefaultPrivateKey")) {
+    $("wgDefaultPrivateKey").value = localStorage.getItem("pv_default_wg_pk") || "";
+  }
+  $("btnToggleWgDefaultKey")?.addEventListener("click", () => {
+    const inp = $("wgDefaultPrivateKey");
+    const btn = $("btnToggleWgDefaultKey");
+    if (!inp || !btn) return;
+    if (inp.type === "password") { inp.type = "text"; btn.textContent = "Hide"; }
+    else { inp.type = "password"; btn.textContent = "Show"; }
+  });
+  $("btnSaveWgDefaultKey")?.addEventListener("click", () => {
+    const val = ($("wgDefaultPrivateKey")?.value || "").trim();
+    if (!val) {
+      localStorage.removeItem("pv_default_wg_pk");
+      toast("Default Private Key cleared", "info");
+      return;
+    }
+    if (val.includes("insert_your_private_key_here") || val.length < 32) {
+      toast("Enter a valid Base64 WireGuard PrivateKey", "error");
+      return;
+    }
+    localStorage.setItem("pv_default_wg_pk", val);
+    toast("Default Private Key saved! New .conf imports will auto-fill it.", "success");
+  });
+
   $("btnLoadWgFile")?.addEventListener("click", async () => {
     try {
       const res = await callHost("browseWireGuardConf");
       if (res && res.content) {
-        $("pxWgConfig").value = res.content;
-        const detected = detectCountryFromWgConf(res.content, res.fileName);
+        const applied = applyWgPrivateKeyIfNeeded(res.content);
+        $("pxWgConfig").value = applied.text;
+        const detected = detectCountryFromWgConf(applied.text, res.fileName);
         if (detected) {
           $("pxCountry").value = detected;
           $("pxName").value = getAutoProxyName(detected);
           $("pxName").dataset.autoNamed = "1";
-          toast(`Loaded ${res.fileName || ".conf"} — detected ${getCountryFullName(detected)} (${detected})!`, "success");
+          toast(`Loaded ${res.fileName || ".conf"} — detected ${getCountryFullName(detected)}${applied.replaced ? " (PrivateKey auto-filled)" : ""}!`, "success");
         } else {
-          toast(`Loaded ${res.fileName || "WireGuard config"}`, "success");
+          toast(`Loaded ${res.fileName || "WireGuard config"}${applied.replaced ? " (PrivateKey auto-filled)" : ""}`, "success");
         }
       }
     } catch (err) { toast(err.message, "error"); }
@@ -1503,25 +1556,13 @@
         const files = (res && Array.isArray(res.files)) ? res.files : [];
         if (files.length === 0) return;
 
-        // Reuse real PrivateKey from any existing saved Surfshark proxy if imported .conf has placeholder
-        let savedRealPk = "";
-        for (const px of (state.proxies || [])) {
-          const m = String(px.wireGuardConfig || "").match(/^\s*PrivateKey\s*=\s*(\S+)/im);
-          if (m && m[1] && !m[1].includes("insert_your_private_key_here") && m[1].length >= 40) {
-            savedRealPk = m[1];
-            break;
-          }
-        }
-
         let imported = 0;
         let autoKeyFilled = 0;
         for (const f of files) {
           if (!f.content || !f.content.trim()) continue;
-          let confText = f.content.trim();
-          if (savedRealPk && confText.includes("<insert_your_private_key_here>")) {
-            confText = confText.replace(/<insert_your_private_key_here>/g, savedRealPk);
-            autoKeyFilled++;
-          }
+          const applied = applyWgPrivateKeyIfNeeded(f.content.trim());
+          const confText = applied.text;
+          if (applied.replaced) autoKeyFilled++;
           const country = detectCountryFromWgConf(confText, f.fileName) || "US";
           const name = getAutoProxyName(country);
           const proxy = {

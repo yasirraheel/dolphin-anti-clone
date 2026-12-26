@@ -300,6 +300,16 @@
               <h3>Surfshark / WireGuard Setup Guide (Per-Profile Isolation)</h3>
               <span class="vault-enc-badge">No Windows VPN Conflict</span>
             </div>
+            <div class="wg-key-bar" style="margin:10px 0 14px;padding:12px 14px;border-radius:10px;border:1px solid var(--accent-border);background:var(--accent-soft);">
+              <label style="display:flex;flex-direction:column;gap:6px;">
+                <span style="font-size:11.5px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--accent);">Default WireGuard Private Key (Auto-fills &lt;insert_your_private_key_here&gt; on Import)</span>
+                <div class="input-group">
+                  <input type="password" id="wgDefaultPrivateKey" placeholder="Paste your Surfshark PrivateKey here (used for Bulk & Single .conf import)" autocomplete="off" spellcheck="false" />
+                  <button type="button" class="btn btn-sm btn-outline" id="btnToggleWgDefaultKey">Show</button>
+                  <button type="button" class="btn btn-sm btn-primary" id="btnSaveWgDefaultKey">Save Key</button>
+                </div>
+              </label>
+            </div>
             <p class="muted" style="margin-bottom:10px;">Har profile apni alag <strong>.conf</strong> file ke zariye sirf us country ke local SOCKS5 bridge (<code>wireproxy</code>) pe chalta hai. Aapke main PC ka internet aur dusre profiles bilkul disturb nahi hote.</p>
             <ol class="wg-guide-steps">
               <li><strong>Surfshark portal</strong> kholein: <code>my.surfshark.com</code> &rarr; <strong>VPN</strong> &rarr; <strong>Manual setup</strong> &rarr; <strong>Desktop or mobile</strong> &rarr; <strong>WireGuard</strong>.</li>
@@ -687,6 +697,6 @@
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="app.js?v=1.0.41"></script>
+  <script src="app.js?v=1.0.42"></script>
 </body>
 </html>
