@@ -444,6 +444,35 @@ public sealed class MainForm : Form
                     }
                 }
                 _launcher.Stop(id);
+                // Harvest & encrypt any passwords saved inside Chromium's Login Data to cloud
+                try
+                {
+                    var pwSvc = new BrowserPasswordService();
+                    var extracted = pwSvc.ExtractFromProfile(_storage.GetProfileDataDir(id));
+                    if (extracted.Count > 0)
+                    {
+                        var allProfiles = _storage.LoadProfiles();
+                        var pObj = allProfiles.FirstOrDefault(p => p.Id == id);
+                        if (pObj != null)
+                        {
+                            pObj.SavedPasswords = BrowserPasswordService.Merge(pObj.SavedPasswords, extracted);
+                            pObj.UpdatedAt = DateTime.UtcNow;
+                            pObj.PendingSync = true;
+                            _storage.SaveProfiles(allProfiles);
+                            if (_cloudSync.IsAuthenticated)
+                            {
+                                try
+                                {
+                                    await _cloudSync.PushProfileAsync(pObj);
+                                    pObj.PendingSync = false;
+                                    _storage.SaveProfiles(allProfiles);
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+                }
+                catch { }
                 return new { running = false, syncedCookies };
             }
 
@@ -847,6 +876,43 @@ public sealed class MainForm : Form
                     return new { files };
                 }
                 return new { files = Array.Empty<object>() };
+            }
+
+            case "syncProfilePasswords":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                var pwSvc = new BrowserPasswordService();
+                var extracted = pwSvc.ExtractFromProfile(_storage.GetProfileDataDir(id));
+                var allProfiles = _storage.LoadProfiles();
+                var pObj = allProfiles.FirstOrDefault(p => p.Id == id)
+                           ?? throw new InvalidOperationException("Profile not found.");
+                pObj.SavedPasswords = BrowserPasswordService.Merge(pObj.SavedPasswords, extracted);
+                pObj.UpdatedAt = DateTime.UtcNow;
+                pObj.PendingSync = true;
+                _storage.SaveProfiles(allProfiles);
+                bool synced = false;
+                if (_cloudSync.IsAuthenticated)
+                {
+                    try
+                    {
+                        await _cloudSync.PushProfileAsync(pObj);
+                        pObj.PendingSync = false;
+                        _storage.SaveProfiles(allProfiles);
+                        synced = true;
+                    }
+                    catch { }
+                }
+                return new
+                {
+                    ok = true,
+                    found = extracted.Count,
+                    savedPasswords = pObj.SavedPasswords,
+                    profiles = allProfiles,
+                    syncedToCloud = synced,
+                    message = extracted.Count > 0
+                        ? $"Synced {extracted.Count} browser password{(extracted.Count == 1 ? "" : "s")}{(synced ? " to cloud (encrypted)!" : " locally!")}"
+                        : "No saved passwords found in this browser yet."
+                };
             }
 
             case "browseCookiesFile":

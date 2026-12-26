@@ -144,4 +144,20 @@ public sealed class BrowserProfile
 
     [JsonPropertyName("updatedAt")]
     public DateTime? UpdatedAt { get; set; }
+
+    // Passwords captured from Chromium's Login Data & synced AES-256-GCM encrypted in vaultCredsEncrypted
+    [JsonPropertyName("savedPasswords")]
+    public List<SavedPasswordItem> SavedPasswords { get; set; } = new();
+}
+
+public sealed class SavedPasswordItem
+{
+    [JsonPropertyName("url")]
+    public string Url { get; set; } = "";
+
+    [JsonPropertyName("username")]
+    public string Username { get; set; } = "";
+
+    [JsonPropertyName("password")]
+    public string Password { get; set; } = "";
 }

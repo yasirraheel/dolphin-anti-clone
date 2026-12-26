@@ -424,6 +424,8 @@
     if ($("btnToggleAccPass")) $("btnToggleAccPass").textContent = "Show";
     if ($("pTotpSecret")) $("pTotpSecret").value = profile ? (profile.totpSecret || "") : "";
     if ($("pBackupCodes")) $("pBackupCodes").value = profile ? (profile.backupCodes || "") : "";
+    currentSavedPasswords = profile && Array.isArray(profile.savedPasswords) ? profile.savedPasswords.map((x) => ({ ...x })) : [];
+    renderSavedPasswordsList();
     startTotpPreviewTimer();
     $("pCookies").value = "";
     const modal = $("profileModal");
@@ -440,6 +442,80 @@
       if (!modal.classList.contains("is-open")) modal.style.display = "none";
     }, 240);
   }
+
+  // ---- Saved Browser Passwords (synced encrypted from Chromium Login Data) ----
+  let currentSavedPasswords = [];
+  function renderSavedPasswordsList() {
+    const el = $("pSavedPwList");
+    if (!el) return;
+    if (!currentSavedPasswords.length) {
+      el.innerHTML = '<div class="muted" style="font-size:12px;">No browser passwords captured yet. Save passwords inside Chrome and click Sync from Browser (or stop the profile).</div>';
+      return;
+    }
+    el.innerHTML = currentSavedPasswords.map((item, idx) => `
+      <div class="pw-item" data-pw-idx="${idx}">
+        <div class="pw-item-top">
+          <span class="pw-item-url" title="${escapeHtml(item.url)}">${escapeHtml(item.url || "Website")}</span>
+          <button type="button" class="btn btn-sm btn-danger" style="height:26px!important;padding:0 10px!important;font-size:11.5px!important;" data-pw-del="${idx}">Remove</button>
+        </div>
+        <div class="pw-item-user">${escapeHtml(item.username || "(no username)")}</div>
+        <div class="pw-item-row">
+          <span class="pw-item-pass" data-pw-val="${idx}" data-shown="0">••••••••••</span>
+          <button type="button" class="btn btn-sm btn-outline" style="height:28px!important;padding:0 10px!important;font-size:11.5px!important;" data-pw-toggle="${idx}">Show</button>
+          <button type="button" class="btn btn-sm btn-outline" style="height:28px!important;padding:0 10px!important;font-size:11.5px!important;" data-pw-copy="${idx}">Copy</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  $("pSavedPwList")?.addEventListener("click", async (e) => {
+    const delBtn = e.target.closest("button[data-pw-del]");
+    if (delBtn) {
+      const idx = Number(delBtn.dataset.pwDel);
+      currentSavedPasswords.splice(idx, 1);
+      renderSavedPasswordsList();
+      return;
+    }
+    const togBtn = e.target.closest("button[data-pw-toggle]");
+    if (togBtn) {
+      const idx = Number(togBtn.dataset.pwToggle);
+      const valEl = $("pSavedPwList").querySelector(`[data-pw-val="${idx}"]`);
+      if (!valEl || !currentSavedPasswords[idx]) return;
+      if (valEl.dataset.shown === "1") {
+        valEl.textContent = "••••••••••";
+        valEl.dataset.shown = "0";
+        togBtn.textContent = "Show";
+      } else {
+        valEl.textContent = currentSavedPasswords[idx].password || "";
+        valEl.dataset.shown = "1";
+        togBtn.textContent = "Hide";
+      }
+      return;
+    }
+    const copyBtn = e.target.closest("button[data-pw-copy]");
+    if (copyBtn) {
+      const idx = Number(copyBtn.dataset.pwCopy);
+      if (!currentSavedPasswords[idx]) return;
+      await navigator.clipboard.writeText(currentSavedPasswords[idx].password || "");
+      toast("Password copied!", "success");
+    }
+  });
+
+  $("btnSyncBrowserPws")?.addEventListener("click", async (e) => {
+    const pid = $("pId")?.value;
+    if (!pid) { toast("Save the profile first, then sync browser passwords.", "info"); return; }
+    await withBtnSpinner(e.currentTarget, "Syncing...", async () => {
+      try {
+        const res = await callHost("syncProfilePasswords", { id: pid });
+        currentSavedPasswords = Array.isArray(res.savedPasswords) ? res.savedPasswords : [];
+        if (Array.isArray(res.profiles)) state.profiles = res.profiles;
+        renderSavedPasswordsList();
+        toast(res.message || "Browser passwords synced!", "success");
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+  });
 
   // ---- Pure WebCrypto RFC 6238 TOTP (Google Authenticator compatible, offline) ----
   let totpInterval = null;
@@ -1274,7 +1350,8 @@
       totpSecret: $("pTotpSecret") ? $("pTotpSecret").value.trim() : "",
       backupCodes: $("pBackupCodes") ? $("pBackupCodes").value.trim() : "",
       profileBookmarks: $("pBookmarks") ? $("pBookmarks").value.trim() : "",
-      purpose: $("pPurpose") ? $("pPurpose").value : ""
+      purpose: $("pPurpose") ? $("pPurpose").value : "",
+      savedPasswords: currentSavedPasswords
     };
     await withBtnSpinner($("btnSaveProfile"), "Saving...", async () => {
       try {

@@ -2359,6 +2359,59 @@ input[type="checkbox"] {
   padding: 16px 18px !important;
   overflow: visible !important;
 }
+
+
+/* ---- v1.0.47 Saved Browser Passwords list ---- */
+.pw-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pw-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+}
+.pw-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pw-item-url {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-item-user {
+  font-size: 12.5px;
+  color: var(--text-main);
+  word-break: break-all;
+}
+.pw-item-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pw-item-pass {
+  flex: 1;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12.5px;
+  color: #f8fafc;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 4px 8px;
+  border-radius: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 #pxStdFields[style*="display: none"],
 #pxStdFields[style*="display:none"],
 #pxWgFields[style*="display: none"],

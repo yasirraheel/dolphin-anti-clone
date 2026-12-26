@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ProfileVault</title>
-  <link rel="stylesheet" href="styles.css?v=1.0.44" />
+  <link rel="stylesheet" href="styles.css?v=1.0.47" />
 </head>
 <body>
   <!-- MANDATORY FULL-SCREEN GATE 1: FIRST-RUN ENGINE SETUP -->
@@ -632,6 +632,15 @@
             </label>
             <div class="muted" style="font-size:11.5px;text-transform:none;letter-spacing:0;font-weight:400;">Encrypted on your PC with AES-256-GCM before syncing to the server. The server never sees plaintext credentials.</div>
           </div>
+          <div class="span-2 vault-creds-box" id="pSavedPwBox">
+            <div class="vault-creds-header">
+              <span class="vault-creds-title">Saved Browser Passwords</span>
+              <button type="button" class="btn btn-sm btn-outline" id="btnSyncBrowserPws">Sync from Browser</button>
+            </div>
+            <div id="pSavedPwList" class="pw-list">
+              <div class="muted" style="font-size:12px;">No browser passwords captured yet. Save passwords inside Chrome and click Sync from Browser (or stop the profile).</div>
+            </div>
+          </div>
           <div class="span-2 cookies-box">
             <div class="cookies-header">
               <span class="cookies-title">Cookies (JSON / Netscape)</span>
@@ -716,6 +725,6 @@
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="app.js?v=1.0.46"></script>
+  <script src="app.js?v=1.0.47"></script>
 </body>
 </html>
