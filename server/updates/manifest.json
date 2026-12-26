@@ -1,12 +1,12 @@
 {
-  "appVersion": "1.0.3",
-  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.3.zip",
-  "appSha256": "FD11B46B0186274B119D4DA97BFFB1F32749F952BEE24BA63C4D59F9028E6944",
+  "appVersion": "1.0.4",
+  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.4.zip",
+  "appSha256": "477ADDBE10082BC1623E2B4FC83DBC29518408FFC9DCB1944F387346B2E427F7",
   "engineVersion": "148.0.7778.215",
   "engineUrl": "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
   "engineSha256": "",
   "rulesVersion": "1",
   "rulesUrl": "https://antidetect.previewforge.online/vault/updates/rules-1.zip",
   "rulesSha256": "C504629DCE7F25A62F322332D054F9E7C7D1C837E40ECF05935CDADCC3514536",
-  "releaseNotes": "Auto-fetched bookmark favicons in Chromium Favicons DB, Purpose/Platform colored badges in All Accounts list, and searchable Purpose presets."
+  "releaseNotes": "Ultra-light 652 KB patch update! Auto-detected Purpose badges (Google/Facebook/TikTok/YouTube/Instagram) and auto bookmark favicons."
 }
