@@ -1,12 +1,12 @@
 {
-  "appVersion": "1.0.10",
-  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.10.zip",
-  "appSha256": "EA1C7E0F7B28C89A0F1BAF6D461432710A2E6934F0736D76BFFE3D44F9DF089A",
+  "appVersion": "1.0.11",
+  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.11.zip",
+  "appSha256": "FE6C2355DCA59AE712EA84812A23B76EB36F6FF3AAFCFB024E50BC2976D53BEE",
   "engineVersion": "148.0.7778.215",
   "engineUrl": "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
   "engineSha256": "",
   "rulesVersion": "1",
   "rulesUrl": "https://antidetect.previewforge.online/vault/updates/rules-1.zip",
   "rulesSha256": "C504629DCE7F25A62F322332D054F9E7C7D1C837E40ECF05935CDADCC3514536",
-  "releaseNotes": "Light 660 KB update! Bulk import multiple Surfshark/WireGuard .conf files at once with automatic Country and Name detection from Endpoint/filename."
+  "releaseNotes": "Light 662 KB update! Dashboard Saved Proxies card, partitioned Your Profiles list, live Proxy Test button returning real IP & location, and renamed Accounts to Profiles across ProfileVault."
 }

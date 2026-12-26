@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ProfileVault</title>
-  <link rel="stylesheet" href="styles.css?v=1.0.38" />
+  <link rel="stylesheet" href="styles.css?v=1.0.41" />
 </head>
 <body>
   <!-- MANDATORY FULL-SCREEN GATE 1: FIRST-RUN ENGINE SETUP -->
@@ -82,7 +82,7 @@
         </button>
         <button class="nav-item active" data-view="browsers">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>
-          <span>All Accounts</span>
+          <span>All Profiles</span>
           <span class="nav-count" id="navProfileCount">0</span>
         </button>
         <button class="nav-item admin-only" data-view="proxies">
@@ -177,9 +177,14 @@
             <div id="dashUserDetails" class="muted" style="line-height:1.7;">Loading...</div>
           </div>
           <div class="panel-card">
-            <h3>Saved Accounts</h3>
+            <h3>Saved Profiles</h3>
             <div id="dashProfilesCount" style="font-size:32px;font-weight:800;color:var(--accent);margin:6px 0;">0</div>
             <div class="muted">Single-user encrypted personal vault</div>
+          </div>
+          <div class="panel-card">
+            <h3>Saved Proxies</h3>
+            <div id="dashProxiesCount" style="font-size:32px;font-weight:800;color:var(--accent);margin:6px 0;">0</div>
+            <div class="muted" id="dashProxiesMeta">WireGuard &amp; HTTP/SOCKS5 proxies</div>
           </div>
           <div class="panel-card">
             <h3>Server Connection</h3>
@@ -189,9 +194,9 @@
             </div>
           </div>
         </div>
-        <div class="panel-card" style="margin:0 24px 24px;">
-          <h3>Your Accounts</h3>
-          <div id="dashAccountsList" class="muted" style="margin-top:8px;">Loading accounts...</div>
+        <div class="panel-card dash-profiles-card" style="margin:0 24px 24px;">
+          <h3>Your Profiles</h3>
+          <div id="dashAccountsList" class="dash-profiles-list">Loading profiles...</div>
         </div>
       </section>
 
@@ -199,7 +204,7 @@
       <section class="view active" id="view-browsers">
         <header class="topbar">
           <div class="topbar-left">
-            <h1>All Accounts</h1>
+            <h1>All Profiles</h1>
             <div class="search-box">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
               <input type="text" id="searchInput" placeholder="Search profiles, tags, notes..." />
@@ -216,7 +221,7 @@
             </button>
             <button class="btn btn-primary admin-only" id="btnCreateProfile">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
-              <span>Add Account</span>
+              <span>Add Profile</span>
             </button>
           </div>
         </header>
@@ -682,6 +687,6 @@
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="app.js?v=1.0.40"></script>
+  <script src="app.js?v=1.0.41"></script>
 </body>
 </html>

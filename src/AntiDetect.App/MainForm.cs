@@ -422,6 +422,91 @@ public sealed class MainForm : Form
                 return new { running = false, syncedCookies };
             }
 
+            case "testProxy":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                var proxies = _storage.LoadProxies();
+                var px = proxies.FirstOrDefault(p => p.Id == id)
+                         ?? throw new InvalidOperationException("Proxy not found.");
+
+                var isWg = string.Equals(px.Protocol, "wireguard", StringComparison.OrdinalIgnoreCase);
+                WireGuardBridgeService? tempBridge = null;
+                var tempId = "test-" + Guid.NewGuid().ToString("N")[..8];
+                try
+                {
+                    string curlProxyArg;
+                    if (isWg)
+                    {
+                        tempBridge = new WireGuardBridgeService(_storage);
+                        var (ok, socksUrl, err) = tempBridge.StartBridge(tempId, px.WireGuardConfig);
+                        if (!ok)
+                            return new { ok = false, message = err };
+                        curlProxyArg = $"--socks5-hostname {socksUrl.Replace("socks5://", "")}";
+                    }
+                    else
+                    {
+                        var scheme = string.IsNullOrWhiteSpace(px.Protocol) ? "http" : px.Protocol.ToLowerInvariant();
+                        var auth = !string.IsNullOrWhiteSpace(px.Username)
+                            ? $"{px.Username}:{px.Password}@"
+                            : "";
+                        if (scheme == "socks5")
+                            curlProxyArg = $"--socks5-hostname {auth}{px.Host}:{px.Port}";
+                        else
+                            curlProxyArg = $"-x {scheme}://{auth}{px.Host}:{px.Port}";
+                    }
+
+                    var psi = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "curl.exe",
+                        Arguments = $"-sS --max-time 12 {curlProxyArg} http://ip-api.com/json/?fields=status,message,query,country,countryCode,city,isp",
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
+                    using var proc = System.Diagnostics.Process.Start(psi);
+                    if (proc == null)
+                        return new { ok = false, message = "Could not run curl.exe for proxy test." };
+                    var stdout = await proc.StandardOutput.ReadToEndAsync();
+                    var stderr = await proc.StandardError.ReadToEndAsync();
+                    await proc.WaitForExitAsync();
+
+                    if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
+                        return new { ok = false, message = string.IsNullOrWhiteSpace(stderr) ? "Proxy connection timed out." : stderr.Trim() };
+
+                    using var doc = JsonDocument.Parse(stdout);
+                    var r = doc.RootElement;
+                    if (r.TryGetProperty("status", out var st) && st.GetString() == "success")
+                    {
+                        var ip = r.TryGetProperty("query", out var ipEl) ? ipEl.GetString() ?? "" : "";
+                        var country = r.TryGetProperty("country", out var cEl) ? cEl.GetString() ?? "" : "";
+                        var cc = r.TryGetProperty("countryCode", out var ccEl) ? ccEl.GetString() ?? "" : "";
+                        var city = r.TryGetProperty("city", out var ctEl) ? ctEl.GetString() ?? "" : "";
+                        var isp = r.TryGetProperty("isp", out var ispEl) ? ispEl.GetString() ?? "" : "";
+                        return new
+                        {
+                            ok = true,
+                            ip,
+                            country,
+                            countryCode = cc,
+                            city,
+                            isp,
+                            message = $"{ip} · {country}{(string.IsNullOrWhiteSpace(city) ? "" : ", " + city)}"
+                        };
+                    }
+                    var msg = r.TryGetProperty("message", out var mEl) ? mEl.GetString() : "Proxy test failed.";
+                    return new { ok = false, message = msg };
+                }
+                catch (Exception ex)
+                {
+                    return new { ok = false, message = ex.Message };
+                }
+                finally
+                {
+                    tempBridge?.StopBridge(tempId);
+                }
+            }
+
             case "saveProxy":
             {
                 var incoming = payload.Deserialize<ProxyConfig>(JsonOptions)

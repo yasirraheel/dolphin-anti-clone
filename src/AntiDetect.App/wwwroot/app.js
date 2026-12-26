@@ -356,13 +356,17 @@
         : (px.username ? escapeHtml(px.username) : '<span class="profile-sub">None</span>');
       return `
       <tr>
-        <td><strong class="px-row-name">${escapeHtml(px.name || cName || px.host)}</strong></td>
+        <td>
+          <strong class="px-row-name">${escapeHtml(px.name || cName || px.host)}</strong>
+          <div class="px-live-status" id="pxStatus-${escapeHtml(px.id)}"></div>
+        </td>
         <td>${protoBadge}</td>
         <td>${endpointText}</td>
         <td>${authText}</td>
         <td><span class="px-country-pill">${countryText}</span></td>
         <td class="col-actions">
           <div class="px-row-actions">
+            <button class="btn btn-sm btn-primary" data-px-test="${escapeHtml(px.id)}">Test</button>
             <button class="btn btn-sm btn-outline" data-px-edit="${escapeHtml(px.id)}">Edit</button>
             <button class="btn btn-sm btn-danger" data-px-delete="${escapeHtml(px.id)}">Delete</button>
           </div>
@@ -938,17 +942,32 @@
     }
     const cEl = $("dashProfilesCount");
     if (cEl) cEl.textContent = String(state.profiles.length);
+    const pxCountEl = $("dashProxiesCount");
+    if (pxCountEl) pxCountEl.textContent = String(state.proxies.length);
+    const pxMetaEl = $("dashProxiesMeta");
+    if (pxMetaEl) {
+      const wgCount = state.proxies.filter((x) => String(x.protocol || "").toLowerCase() === "wireguard").length;
+      pxMetaEl.textContent = wgCount > 0 ? `${wgCount} Surfshark / WireGuard · ${state.proxies.length - wgCount} HTTP/SOCKS5` : "Add HTTP, SOCKS5, or Surfshark .conf";
+    }
     const listEl = $("dashAccountsList");
     if (listEl) {
       if (!state.profiles.length) {
-        listEl.innerHTML = '<div class="muted">No accounts saved yet. Click + Add Account in All Accounts!</div>';
+        listEl.innerHTML = '<div class="muted">No profiles saved yet. Click + Add Profile in All Profiles!</div>';
       } else {
         listEl.innerHTML = state.profiles.map((p) => {
           const isRun = state.runningIds.has(p.id);
-          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--border-subtle);">
-            <div>
-              <div style="font-weight:600;color:#fff;">${escapeHtml(p.name)}</div>
-              <div class="muted" style="font-size:12.5px;">${isRun ? "Running" : "Ready"}</div>
+          const pxLabel = getProxyLabel(p);
+          return `<div class="dash-profile-row">
+            <div style="min-width:0;flex:1;">
+              <div class="profile-title-row">
+                <span style="font-weight:700;color:#fff;font-size:15px;">${escapeHtml(p.name)}</span>
+                ${purposeBadgeHtml(p)}
+              </div>
+              <div class="dash-profile-meta">
+                <span class="status-pill ${isRun ? "running" : ""}"><span class="sdot"></span>${isRun ? "Running" : "Ready"}</span>
+                <span class="px-country-pill">${escapeHtml(p.country || "US")} · ${escapeHtml(p.timezone || "UTC")}</span>
+                <span class="muted" style="font-size:12.5px;">Proxy: ${escapeHtml(pxLabel)}</span>
+              </div>
             </div>
             <button class="btn btn-sm ${isRun ? "btn-danger" : "btn-primary"}" data-dash-act="${isRun ? "stop" : "start"}" data-id="${escapeHtml(p.id)}">${isRun ? "Stop" : "Start"}</button>
           </div>`;
@@ -967,11 +986,11 @@
         if (act === "start") {
           await callHost("launchProfile", { id });
           state.runningIds.add(id);
-          toast("Account started", "success");
+          toast("Profile started", "success");
         } else {
           await callHost("stopProfile", { id });
           state.runningIds.delete(id);
-          toast("Account stopped", "info");
+          toast("Profile stopped", "info");
         }
         renderProfiles();
         loadDashboard();
@@ -1602,6 +1621,38 @@
   });
 
   $("proxiesTbody").addEventListener("click", async (e) => {
+    const testBtn = e.target.closest("button[data-px-test]");
+    if (testBtn) {
+      const testId = testBtn.dataset.pxTest;
+      const statusEl = $("pxStatus-" + testId);
+      if (statusEl) { statusEl.textContent = "Testing live IP & country..."; statusEl.className = "px-live-status"; }
+      await withBtnSpinner(testBtn, "Testing...", async () => {
+        try {
+          const r = await callHost("testProxy", { id: testId });
+          if (r && r.ok) {
+            if (statusEl) {
+              statusEl.textContent = `● ${r.message}`;
+              statusEl.className = "px-live-status ok";
+            }
+            toast(`Proxy working: ${r.message}`, "success");
+          } else {
+            const msg = (r && r.message) ? r.message : "Proxy test failed";
+            if (statusEl) {
+              statusEl.textContent = `✕ ${msg}`;
+              statusEl.className = "px-live-status err";
+            }
+            toast(msg, "error");
+          }
+        } catch (err) {
+          if (statusEl) {
+            statusEl.textContent = `✕ ${err.message}`;
+            statusEl.className = "px-live-status err";
+          }
+          toast(err.message, "error");
+        }
+      });
+      return;
+    }
     const editId = e.target.dataset.pxEdit;
     if (editId) {
       const px = state.proxies.find((x) => x.id === editId);
