@@ -2034,9 +2034,84 @@
     });
   }
 
+  const COUNTRY_TIMEZONE_MAP = {
+    US: "America/New_York",
+    GB: "Europe/London",
+    UK: "Europe/London",
+    PK: "Asia/Karachi",
+    BD: "Asia/Dhaka",
+    IN: "Asia/Kolkata",
+    DE: "Europe/Berlin",
+    NL: "Europe/Amsterdam",
+    FR: "Europe/Paris",
+    IT: "Europe/Rome",
+    ES: "Europe/Madrid",
+    CA: "America/Toronto",
+    AU: "Australia/Sydney",
+    NZ: "Pacific/Auckland",
+    AE: "Asia/Dubai",
+    SA: "Asia/Riyadh",
+    TR: "Europe/Istanbul",
+    SG: "Asia/Singapore",
+    MY: "Asia/Kuala_Lumpur",
+    ID: "Asia/Jakarta",
+    PH: "Asia/Manila",
+    TH: "Asia/Bangkok",
+    VN: "Asia/Ho_Chi_Minh",
+    JP: "Asia/Tokyo",
+    KR: "Asia/Seoul",
+    CN: "Asia/Shanghai",
+    HK: "Asia/Hong_Kong",
+    TW: "Asia/Taipei",
+    BR: "America/Sao_Paulo",
+    MX: "America/Mexico_City",
+    AR: "America/Argentina/Buenos_Aires",
+    RU: "Europe/Moscow",
+    UA: "Europe/Kyiv",
+    PL: "Europe/Warsaw",
+    SE: "Europe/Stockholm",
+    NO: "Europe/Oslo",
+    DK: "Europe/Copenhagen",
+    FI: "Europe/Helsinki",
+    CH: "Europe/Zurich",
+    AT: "Europe/Vienna",
+    BE: "Europe/Brussels",
+    IE: "Europe/Dublin",
+    PT: "Europe/Lisbon",
+    GR: "Europe/Athens",
+    CZ: "Europe/Prague",
+    RO: "Europe/Bucharest",
+    HU: "Europe/Budapest",
+    ZA: "Africa/Johannesburg",
+    EG: "Africa/Cairo",
+    NG: "Africa/Lagos",
+    KE: "Africa/Nairobi",
+    IL: "Asia/Jerusalem",
+    QA: "Asia/Qatar",
+    KW: "Asia/Kuwait",
+    BH: "Asia/Bahrain",
+    OM: "Asia/Muscat"
+  };
+
   function enhanceAll() {
     ["pLanguage", "sDefaultLanguage"].forEach((id) => attachSearchableDropdown(document.getElementById(id), LANGUAGES, "Search language (e.g. en-US, English, Urdu)"));
-    ["pCountry"].forEach((id) => attachSearchableDropdown(document.getElementById(id), COUNTRIES, "Search country (e.g. US, Pakistan, UK)"));
+    ["pCountry", "pxCountry"].forEach((id) => attachSearchableDropdown(document.getElementById(id), COUNTRIES, "Search country (e.g. US, Pakistan, UK)"));
+
+    const pCountryEl = document.getElementById("pCountry");
+    const pTzEl = document.getElementById("pTimezone");
+    if (pCountryEl && pTzEl) {
+      pCountryEl.addEventListener("change", () => {
+        const code = String(pCountryEl.value || "").trim().toUpperCase();
+        const mappedTz = COUNTRY_TIMEZONE_MAP[code];
+        if (mappedTz) {
+          pTzEl.value = mappedTz;
+          pTzEl.dispatchEvent(new Event("input", { bubbles: true }));
+          // Keep dropdown closed after auto-fill
+          const tzWrap = pTzEl.closest(".pv-select-wrap");
+          if (tzWrap) tzWrap.classList.remove("open");
+        }
+      });
+    }
   }
 
   if (document.readyState === "loading") {
