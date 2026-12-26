@@ -343,6 +343,7 @@
     $("pStartUrl").value = profile ? (profile.startUrl || "") : (state.settings.defaultStartUrl || "https://browserleaks.com/ip");
     $("pAllowedUrls").value = profile && Array.isArray(profile.allowedUrls) ? profile.allowedUrls.join("\n") : "";
     $("pTags").value = profile ? (profile.tags || []).join(", ") : "";
+    if ($("pPurpose")) $("pPurpose").value = "";
     if ($("pBookmarks")) $("pBookmarks").value = profile ? (profile.profileBookmarks || "") : "";
     $("pNotes").value = profile ? (profile.notes || "") : "";
     if ($("pAccUser")) $("pAccUser").value = profile ? (profile.accountUsername || "") : "";
@@ -1036,6 +1037,82 @@
   });
   $("btnRandomSeed").addEventListener("click", () => {
     $("pSeed").value = Math.floor(10000 + Math.random() * 900000000);
+  });
+
+  // Dolphin Anty-style Purpose / Platform preset auto-bookmarks
+  const PURPOSE_PRESETS = {
+    google: {
+      startUrl: "https://mail.google.com",
+      bookmarks: [
+        "Gmail | https://mail.google.com",
+        "Google Account | https://myaccount.google.com",
+        "Family Group | https://myaccount.google.com/family/details",
+        "Google Drive | https://drive.google.com",
+        "Google Search | https://www.google.com"
+      ]
+    },
+    facebook: {
+      startUrl: "https://www.facebook.com",
+      bookmarks: [
+        "Facebook | https://www.facebook.com",
+        "Ads Manager | https://adsmanager.facebook.com",
+        "Business Suite | https://business.facebook.com",
+        "Business Settings | https://business.facebook.com/settings",
+        "Profile | https://www.facebook.com/me"
+      ]
+    },
+    tiktok: {
+      startUrl: "https://www.tiktok.com",
+      bookmarks: [
+        "TikTok | https://www.tiktok.com",
+        "TikTok Studio | https://www.tiktok.com/tiktokstudio",
+        "TikTok Ads | https://ads.tiktok.com",
+        "TikTok Seller | https://seller.tiktok.com"
+      ]
+    },
+    youtube: {
+      startUrl: "https://www.youtube.com",
+      bookmarks: [
+        "YouTube | https://www.youtube.com",
+        "YouTube Studio | https://studio.youtube.com",
+        "Google Account | https://myaccount.google.com"
+      ]
+    },
+    instagram: {
+      startUrl: "https://www.instagram.com",
+      bookmarks: [
+        "Instagram | https://www.instagram.com",
+        "Meta Business | https://business.facebook.com",
+        "Ads Manager | https://adsmanager.facebook.com"
+      ]
+    }
+  };
+
+  $("pPurpose")?.addEventListener("change", () => {
+    const key = $("pPurpose").value;
+    const preset = PURPOSE_PRESETS[key];
+    if (!preset) return;
+    const bmEl = $("pBookmarks");
+    if (bmEl) {
+      const existing = bmEl.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const seenUrls = new Set(existing.map((l) => {
+        const idx = l.indexOf("|");
+        return (idx >= 0 ? l.slice(idx + 1) : l).trim().toLowerCase();
+      }));
+      preset.bookmarks.forEach((line) => {
+        const idx = line.indexOf("|");
+        const u = (idx >= 0 ? line.slice(idx + 1) : line).trim().toLowerCase();
+        if (!seenUrls.has(u)) {
+          existing.push(line);
+          seenUrls.add(u);
+        }
+      });
+      bmEl.value = existing.join("\n");
+    }
+    if (!$("pId").value && $("pStartUrl")) {
+      $("pStartUrl").value = preset.startUrl;
+    }
+    toast(`Added ${preset.bookmarks.length} ${key.charAt(0).toUpperCase() + key.slice(1)} bookmarks!`, "success");
   });
 
   $("pTotpSecret")?.addEventListener("input", refreshTotpPreview);

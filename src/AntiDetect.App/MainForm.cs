@@ -793,12 +793,45 @@ public sealed class MainForm : Form
     private object BuildState()
     {
         var settings = _storage.LoadSettings();
+        var profiles = _storage.LoadProfiles();
+        // Hydrate ProfileBookmarks from each profile's existing Chrome Default\Bookmarks if empty
+        foreach (var p in profiles)
+        {
+            if (string.IsNullOrWhiteSpace(p.ProfileBookmarks))
+            {
+                try
+                {
+                    var bmPath = Path.Combine(_storage.GetProfileDataDir(p.Id), "Default", "Bookmarks");
+                    if (File.Exists(bmPath))
+                    {
+                        using var doc = JsonDocument.Parse(File.ReadAllText(bmPath));
+                        if (doc.RootElement.TryGetProperty("roots", out var roots) &&
+                            roots.TryGetProperty("bookmark_bar", out var bar) &&
+                            bar.TryGetProperty("children", out var children) &&
+                            children.ValueKind == JsonValueKind.Array)
+                        {
+                            var lines = new List<string>();
+                            foreach (var item in children.EnumerateArray())
+                            {
+                                var url = item.TryGetProperty("url", out var uEl) ? uEl.GetString() : null;
+                                var name = item.TryGetProperty("name", out var nEl) ? nEl.GetString() : null;
+                                if (!string.IsNullOrWhiteSpace(url))
+                                    lines.Add(string.IsNullOrWhiteSpace(name) ? url : $"{name} | {url}");
+                            }
+                            if (lines.Count > 0)
+                                p.ProfileBookmarks = string.Join("\n", lines);
+                        }
+                    }
+                }
+                catch { }
+            }
+        }
         return new
         {
             brand = _brandService.Current,
             logoDataUri = _brandService.LogoDataUri,
             settings,
-            profiles = _storage.LoadProfiles(),
+            profiles,
             proxies = _storage.LoadProxies(),
             runningIds = _launcher.GetRunningProfileIds(),
             engineAvailable = _launcher.IsEngineAvailable(settings),

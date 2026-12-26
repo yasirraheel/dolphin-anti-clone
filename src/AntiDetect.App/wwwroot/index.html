@@ -550,6 +550,16 @@
             <span class="muted" style="font-size:11.5px;text-transform:none;letter-spacing:0;font-weight:400;">Leave "Allow All Websites" checked for unrestricted browsing. Uncheck it to restrict this profile to only the domains listed here.</span>
           </label>
           <label class="span-2">Tags (comma separated)<input type="text" id="pTags" placeholder="fb, agency, vip" /></label>
+          <label class="span-2">Account Type / Purpose (Auto-sets Bookmarks)
+            <select id="pPurpose">
+              <option value="">None (Custom)</option>
+              <option value="google">Google / Gmail</option>
+              <option value="facebook">Facebook / Meta</option>
+              <option value="tiktok">TikTok</option>
+              <option value="youtube">YouTube</option>
+              <option value="instagram">Instagram</option>
+            </select>
+          </label>
           <label class="span-2">Profile Bookmarks (optional — one per line: Title | https://url)
             <textarea id="pBookmarks" rows="3" placeholder="Client Dashboard | https://example.com&#10;https://mail.google.com"></textarea>
             <span class="muted" style="font-size:11.5px;text-transform:none;letter-spacing:0;font-weight:400;">Global bookmarks appear automatically on every profile. Add extra bookmarks here just for this profile (merged &amp; encrypted on sync).</span>
@@ -643,6 +653,6 @@
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="app.js?v=1.0.23"></script>
+  <script src="app.js?v=1.0.24"></script>
 </body>
 </html>
