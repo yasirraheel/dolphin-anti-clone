@@ -1409,14 +1409,87 @@
   }
 
   $("pxProtocol")?.addEventListener("change", syncProxyModalFields);
+  function detectCountryFromWgConf(content, fileName) {
+    // 1. Try Endpoint hostname inside .conf (e.g. "Endpoint = bd-dac.prod.surfshark.com:51820")
+    const epMatch = String(content || "").match(/^\s*Endpoint\s*=\s*([a-z0-9.-]+)/im);
+    const candidates = [];
+    if (epMatch && epMatch[1]) {
+      const host = epMatch[1].toLowerCase();
+      const m = host.match(/^([a-z]{2})[-.]/);
+      if (m) candidates.push(m[1]);
+    }
+    // 2. Fallback to filename prefix (e.g. "uk-lon.conf" or "bd-dac.prod.surfshark.com.conf")
+    if (fileName) {
+      const fn = String(fileName).toLowerCase().replace(/\.conf$/i, "");
+      const m = fn.match(/^([a-z]{2})[-_.\s]/);
+      if (m) candidates.push(m[1]);
+      else if (/^[a-z]{2}$/.test(fn)) candidates.push(fn);
+    }
+    for (let code of candidates) {
+      code = code.toUpperCase();
+      if (code === "UK") code = "GB";
+      if (Array.isArray(window.__PV_COUNTRIES)) {
+        if (window.__PV_COUNTRIES.some((c) => c.value.toUpperCase() === code)) {
+          return code;
+        }
+      } else {
+        return code;
+      }
+    }
+    return "";
+  }
+
   $("btnLoadWgFile")?.addEventListener("click", async () => {
     try {
       const res = await callHost("browseWireGuardConf");
       if (res && res.content) {
         $("pxWgConfig").value = res.content;
-        toast(`Loaded ${res.fileName || "WireGuard config"}`, "success");
+        const detected = detectCountryFromWgConf(res.content, res.fileName);
+        if (detected) {
+          $("pxCountry").value = detected;
+          $("pxName").value = getAutoProxyName(detected);
+          $("pxName").dataset.autoNamed = "1";
+          toast(`Loaded ${res.fileName || ".conf"} — detected ${getCountryFullName(detected)} (${detected})!`, "success");
+        } else {
+          toast(`Loaded ${res.fileName || "WireGuard config"}`, "success");
+        }
       }
     } catch (err) { toast(err.message, "error"); }
+  });
+
+  $("btnBulkImportWg")?.addEventListener("click", async (e) => {
+    await withBtnSpinner(e.currentTarget, "Importing...", async () => {
+      try {
+        const res = await callHost("browseWireGuardConfsBulk");
+        const files = (res && Array.isArray(res.files)) ? res.files : [];
+        if (files.length === 0) return;
+
+        let imported = 0;
+        for (const f of files) {
+          if (!f.content || !f.content.trim()) continue;
+          const country = detectCountryFromWgConf(f.content, f.fileName) || "US";
+          const name = getAutoProxyName(country);
+          const proxy = {
+            name,
+            protocol: "wireguard",
+            country,
+            host: "WireGuard Tunnel",
+            port: 0,
+            username: "",
+            password: "",
+            wireGuardConfig: f.content.trim()
+          };
+          const saveRes = await callHost("saveProxy", proxy);
+          state.proxies = saveRes.proxies || state.proxies;
+          imported++;
+        }
+        renderProxies();
+        renderProfiles();
+        toast(`Imported ${imported} Surfshark / WireGuard tunnel${imported === 1 ? "" : "s"} automatically!`, "success");
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
   });
 
   // Proxies

@@ -714,6 +714,27 @@ public sealed class MainForm : Form
                 return new { content = (string?)null };
             }
 
+            case "browseWireGuardConfsBulk":
+            {
+                using var dlg = new OpenFileDialog
+                {
+                    Title = "Select Multiple Surfshark / WireGuard .conf Files",
+                    Filter = "WireGuard Config (*.conf)|*.conf|All Files (*.*)|*.*",
+                    CheckFileExists = true,
+                    Multiselect = true
+                };
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                {
+                    var files = dlg.FileNames.Select(f => new
+                    {
+                        content = File.ReadAllText(f),
+                        fileName = Path.GetFileName(f)
+                    }).ToList();
+                    return new { files };
+                }
+                return new { files = Array.Empty<object>() };
+            }
+
             case "browseCookiesFile":
             {
                 using var dlg = new OpenFileDialog
