@@ -943,12 +943,17 @@
 
   $("btnGlobalSync")?.addEventListener("click", doGlobalSyncPull);
 
-  async function doCloudLogout() {
-    const res = await callHost("cloudLogout");
-    state.cloudAuth = res.auth;
-    renderCloudAuth();
-    applyGates();
-    toast("Signed out", "info");
+  async function doCloudLogout(e) {
+    const triggerBtn = e && e.currentTarget ? e.currentTarget : $("btnGlobalLogout");
+    await withBtnSpinner(triggerBtn, "Signing out...", async () => {
+      const res = await callHost("cloudLogout");
+      state.runningIds.clear();
+      state.cloudAuth = res.auth;
+      renderProfiles();
+      renderCloudAuth();
+      applyGates();
+      toast("Signed out & closed all running browsers", "info");
+    });
   }
 
   $("btnGlobalLogout")?.addEventListener("click", doCloudLogout);
