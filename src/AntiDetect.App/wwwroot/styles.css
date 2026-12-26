@@ -2086,6 +2086,55 @@ input[type="checkbox"] {
     flex: 1 1 160px !important;
   }
 }
+
+
+/* ---- v1.0.30 Surfshark / WireGuard Setup Guide card ---- */
+.wg-guide-card {
+  margin: 18px 20px 24px;
+  padding: 20px 22px;
+  background: color-mix(in srgb, var(--bg-secondary) 92%, #000 8%);
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+}
+.wg-guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.wg-guide-header h3 {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: var(--text-main) !important;
+  margin: 0 !important;
+}
+.wg-guide-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.wg-guide-steps strong {
+  color: var(--text-main);
+}
+.wg-guide-steps code {
+  background: rgba(255, 255, 255, 0.08);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  color: var(--accent);
+}
+#pxWgConfig {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px !important;
+  line-height: 1.45;
+}
 @keyframes pvSpin {
   to { transform: rotate(360deg); }
 }

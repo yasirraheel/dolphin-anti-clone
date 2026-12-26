@@ -14,6 +14,7 @@ public sealed class BrowserLauncher
 {
     private readonly StorageService _storage;
     private readonly CdpInjectorService _cdpInjector;
+    private readonly WireGuardBridgeService _wgBridge;
     private readonly ConcurrentDictionary<string, Process> _running = new();
 
     public event Action<string, bool>? ProfileStateChanged;
@@ -22,6 +23,7 @@ public sealed class BrowserLauncher
     {
         _storage = storage;
         _cdpInjector = cdpInjector;
+        _wgBridge = new WireGuardBridgeService(storage);
     }
 
     public string ResolveEnginePath(AppSettings settings)
@@ -116,12 +118,35 @@ public sealed class BrowserLauncher
         if (!string.IsNullOrWhiteSpace(profile.Timezone))
             args.Add($"--timezone={profile.Timezone}");
 
-        var proxyServer = !string.IsNullOrWhiteSpace(profile.ProxyOverride)
-            ? profile.ProxyOverride.Trim()
-            : proxy?.ToServerArg() ?? "";
+        var isWireGuard = string.IsNullOrWhiteSpace(profile.ProxyOverride) &&
+                          proxy != null &&
+                          string.Equals(proxy.Protocol, "wireguard", StringComparison.OrdinalIgnoreCase) &&
+                          !string.IsNullOrWhiteSpace(proxy.WireGuardConfig);
+
+        var proxyServer = "";
+        if (isWireGuard)
+        {
+            var (wgOk, localSocksUrl, wgErr) = _wgBridge.StartBridge(profile.Id, proxy!.WireGuardConfig);
+            if (!wgOk)
+                return (false, wgErr, 0);
+            proxyServer = localSocksUrl;
+        }
+        else
+        {
+            proxyServer = !string.IsNullOrWhiteSpace(profile.ProxyOverride)
+                ? profile.ProxyOverride.Trim()
+                : proxy?.ToServerArg() ?? "";
+        }
 
         if (!string.IsNullOrWhiteSpace(proxyServer))
+        {
             args.Add($"--proxy-server={proxyServer}");
+            if (isWireGuard)
+            {
+                // Route DNS lookups through the per-profile local SOCKS5 WireGuard tunnel (prevents DNS leak)
+                args.Add("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1");
+            }
+        }
 
         if (debugPort > 0)
             args.Add($"--remote-debugging-port={debugPort}");
@@ -163,6 +188,7 @@ public sealed class BrowserLauncher
     public bool Stop(string profileId)
     {
         _cdpInjector.StopWatching(profileId);
+        _wgBridge.StopBridge(profileId);
         if (!_running.TryRemove(profileId, out var proc))
             return false;
 
@@ -188,6 +214,7 @@ public sealed class BrowserLauncher
     {
         foreach (var id in _running.Keys.ToList())
             Stop(id);
+        _wgBridge.StopAll();
     }
 
     /// <summary>

@@ -428,6 +428,13 @@ public sealed class MainForm : Form
                                ?? throw new InvalidOperationException("Invalid proxy payload.");
                 if (string.IsNullOrWhiteSpace(incoming.Id))
                     incoming.Id = Guid.NewGuid().ToString("N")[..12];
+                if (string.Equals(incoming.Protocol, "wireguard", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.IsNullOrWhiteSpace(incoming.WireGuardConfig))
+                        throw new InvalidOperationException("Paste or load a Surfshark / WireGuard .conf file.");
+                    if (string.IsNullOrWhiteSpace(incoming.Host))
+                        incoming.Host = "WireGuard Tunnel";
+                }
                 var proxies = _storage.LoadProxies();
                 var idx = proxies.FindIndex(p => p.Id == incoming.Id);
                 if (idx >= 0) proxies[idx] = incoming;
@@ -692,6 +699,19 @@ public sealed class MainForm : Form
 
                 var json = await _cdpInjector.ExportCookiesAsync(profile.DebugPort);
                 return new { json };
+            }
+
+            case "browseWireGuardConf":
+            {
+                using var dlg = new OpenFileDialog
+                {
+                    Title = "Select Surfshark / WireGuard .conf File",
+                    Filter = "WireGuard Config (*.conf)|*.conf|All Files (*.*)|*.*",
+                    CheckFileExists = true
+                };
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                    return new { content = File.ReadAllText(dlg.FileName), fileName = Path.GetFileName(dlg.FileName) };
+                return new { content = (string?)null };
             }
 
             case "browseCookiesFile":

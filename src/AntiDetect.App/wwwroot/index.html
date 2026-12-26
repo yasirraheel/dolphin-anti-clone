@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ProfileVault</title>
-  <link rel="stylesheet" href="styles.css?v=1.0.29" />
+  <link rel="stylesheet" href="styles.css?v=1.0.30" />
 </head>
 <body>
   <!-- MANDATORY FULL-SCREEN GATE 1: FIRST-RUN ENGINE SETUP -->
@@ -284,8 +284,23 @@
           </table>
           <div class="empty-state" id="proxiesEmpty" style="display:none">
             <h3>No proxies added</h3>
-            <p>Save HTTP, HTTPS, or SOCKS5 proxies and assign them to any browser profile.</p>
+            <p>Save HTTP, HTTPS, SOCKS5, or <strong>Surfshark / WireGuard (.conf)</strong> tunnels and assign them to any browser profile.</p>
             <button class="btn btn-primary" id="btnEmptyAddProxy">+ Add proxy</button>
+          </div>
+          <div class="wg-guide-card">
+            <div class="wg-guide-header">
+              <h3>Surfshark / WireGuard Setup Guide (Per-Profile Isolation)</h3>
+              <span class="vault-enc-badge">No Windows VPN Conflict</span>
+            </div>
+            <p class="muted" style="margin-bottom:10px;">Har profile apni alag <strong>.conf</strong> file ke zariye sirf us country ke local SOCKS5 bridge (<code>wireproxy</code>) pe chalta hai. Aapke main PC ka internet aur dusre profiles bilkul disturb nahi hote.</p>
+            <ol class="wg-guide-steps">
+              <li><strong>Surfshark portal</strong> kholein: <code>my.surfshark.com</code> &rarr; <strong>VPN</strong> &rarr; <strong>Manual setup</strong> &rarr; <strong>Desktop or mobile</strong> &rarr; <strong>WireGuard</strong>.</li>
+              <li><strong>Generate a new key pair</strong> karein (ya apna saved pair select karein).</li>
+              <li>Jo country chahiye (e.g. UK, US, Germany, Netherlands) uski <strong><code>.conf</code> file</strong> download karein.</li>
+              <li>Yahan upar <strong>+ Add proxy</strong> click karein &rarr; Protocol me <strong>Surfshark / WireGuard (.conf)</strong> select karein &rarr; <strong>Load .conf file</strong> dabayein aur Country (e.g. <code>GB</code>, <code>US</code>) likh kar save kar dein.</li>
+              <li>Us profile ko <strong>Edit</strong> karke <strong>Saved Proxy</strong> me wo tunnel select karein (aur Timezone/Country bhi wahi set karein). <strong>Start</strong> click karte hi bridge automatically chal jaye ga aur Stop/Close pe khud band ho jaye ga.</li>
+            </ol>
+            <div class="muted" style="margin-top:8px;font-size:12px;"><strong>New PC note:</strong> Pehli dafa WireGuard profile launch karne par <code>wireproxy.exe</code> (4 MB) automatically download ho jata hai &mdash; koi admin permission ya driver install karne ki zaroorat nahi.</div>
           </div>
         </div>
       </section>
@@ -636,13 +651,24 @@
               <option value="http">HTTP</option>
               <option value="https">HTTPS</option>
               <option value="socks5">SOCKS5</option>
+              <option value="wireguard">Surfshark / WireGuard (.conf)</option>
             </select>
           </label>
           <label>Country<input type="text" id="pxCountry" placeholder="US" /></label>
-          <label>Host / IP<input type="text" id="pxHost" placeholder="123.45.67.89" /></label>
-          <label>Port<input type="number" id="pxPort" value="8080" /></label>
-          <label>Username<input type="text" id="pxUser" /></label>
-          <label>Password<input type="password" id="pxPass" /></label>
+          <div class="span-2 form-grid" id="pxStdFields" style="padding:0;margin:0;">
+            <label>Host / IP<input type="text" id="pxHost" placeholder="123.45.67.89" /></label>
+            <label>Port<input type="number" id="pxPort" value="8080" /></label>
+            <label>Username<input type="text" id="pxUser" /></label>
+            <label>Password<input type="password" id="pxPass" /></label>
+          </div>
+          <div class="span-2" id="pxWgFields" style="display:none;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+              <span style="font-size:12px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--accent);">WireGuard .conf File</span>
+              <button type="button" class="btn btn-sm btn-outline" id="btnLoadWgFile">Load .conf file</button>
+            </div>
+            <textarea id="pxWgConfig" rows="6" placeholder="[Interface]&#10;PrivateKey = ...&#10;Address = 10.14.0.2/16&#10;DNS = 162.252.172.57&#10;&#10;[Peer]&#10;PublicKey = ...&#10;AllowedIPs = 0.0.0.0/0&#10;Endpoint = ...:51820"></textarea>
+            <div class="muted" style="margin-top:6px;font-size:11.5px;">Only the profile using this tunnel goes through Surfshark. Your main PC internet stays untouched.</div>
+          </div>
         </div>
       </div>
       <div class="drawer-footer">
@@ -653,6 +679,6 @@
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="app.js?v=1.0.28"></script>
+  <script src="app.js?v=1.0.30"></script>
 </body>
 </html>

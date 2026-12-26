@@ -31,8 +31,14 @@ public sealed class ProxyConfig
     [JsonPropertyName("changeIpUrl")]
     public string ChangeIpUrl { get; set; } = "";
 
+    // Raw Surfshark / WireGuard .conf content when Protocol == "wireguard"
+    [JsonPropertyName("wireGuardConfig")]
+    public string WireGuardConfig { get; set; } = "";
+
     public string ToServerArg()
     {
+        if (string.Equals(Protocol, "wireguard", StringComparison.OrdinalIgnoreCase))
+            return "";
         if (string.IsNullOrWhiteSpace(Host)) return "";
         var scheme = string.IsNullOrWhiteSpace(Protocol) ? "http" : Protocol.ToLowerInvariant();
         return $"{scheme}://{Host.Trim()}:{Port}";

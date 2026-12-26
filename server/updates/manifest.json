@@ -1,12 +1,12 @@
 {
-  "appVersion": "1.0.6",
-  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.6.zip",
-  "appSha256": "C5F475582F9DA4AF6921E31FD98F5872365C91E0349B06051E3C5BD9836FD8E0",
+  "appVersion": "1.0.7",
+  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.7.zip",
+  "appSha256": "21E4AAED612AC5EC5F98D76D16C6AAC76C83ED7DD1003C13FE4FFDB0315D2B2A",
   "engineVersion": "148.0.7778.215",
   "engineUrl": "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
   "engineSha256": "",
   "rulesVersion": "1",
   "rulesUrl": "https://antidetect.previewforge.online/vault/updates/rules-1.zip",
   "rulesSha256": "C504629DCE7F25A62F322332D054F9E7C7D1C837E40ECF05935CDADCC3514536",
-  "releaseNotes": "Light 653 KB update! Responsive Accounts table & topbar so Start button and Actions never clip on smaller windows."
+  "releaseNotes": "Light 657 KB update! Built-in Surfshark / WireGuard (.conf) per-profile local SOCKS5 bridge (wireproxy), zero Windows network impact, and built-in setup guide."
 }

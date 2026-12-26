@@ -1378,6 +1378,26 @@
     toast(`${ids.length} profiles deleted`, "info");
   });
 
+  function syncProxyModalFields() {
+    const isWg = ($("pxProtocol")?.value || "").toLowerCase() === "wireguard";
+    if ($("pxStdFields")) $("pxStdFields").style.display = isWg ? "none" : "grid";
+    if ($("pxWgFields")) $("pxWgFields").style.display = isWg ? "block" : "none";
+  }
+
+  $("pxProtocol")?.addEventListener("change", syncProxyModalFields);
+  $("btnLoadWgFile")?.addEventListener("click", async () => {
+    try {
+      const res = await callHost("browseWireGuardConf");
+      if (res && res.content) {
+        $("pxWgConfig").value = res.content;
+        if (!$("pxName").value.trim() && res.fileName) {
+          $("pxName").value = res.fileName.replace(/\.conf$/i, "");
+        }
+        toast(`Loaded ${res.fileName || "WireGuard config"}`, "success");
+      }
+    } catch (err) { toast(err.message, "error"); }
+  });
+
   // Proxies
   const openProxyModal = () => {
     $("pxId").value = "";
@@ -1388,6 +1408,8 @@
     $("pxPort").value = "8080";
     $("pxUser").value = "";
     $("pxPass").value = "";
+    if ($("pxWgConfig")) $("pxWgConfig").value = "";
+    syncProxyModalFields();
     const pm = $("proxyModal");
     pm.style.display = "flex";
     requestAnimationFrame(() => pm.classList.add("is-open"));
@@ -1398,24 +1420,31 @@
   $("btnCancelProxy").addEventListener("click", closeProxyModal);
 
   $("btnSaveProxy").addEventListener("click", async () => {
+    const protocol = $("pxProtocol").value;
+    const isWg = protocol === "wireguard";
     const proxy = {
       id: $("pxId").value || undefined,
       name: $("pxName").value.trim(),
-      protocol: $("pxProtocol").value,
+      protocol,
       country: $("pxCountry").value.trim().toUpperCase(),
-      host: $("pxHost").value.trim(),
-      port: Number($("pxPort").value) || 8080,
-      username: $("pxUser").value.trim(),
-      password: $("pxPass").value
+      host: isWg ? "WireGuard Tunnel" : $("pxHost").value.trim(),
+      port: isWg ? 0 : (Number($("pxPort").value) || 8080),
+      username: isWg ? "" : $("pxUser").value.trim(),
+      password: isWg ? "" : $("pxPass").value,
+      wireGuardConfig: isWg && $("pxWgConfig") ? $("pxWgConfig").value.trim() : ""
     };
-    if (!proxy.host) return toast("Proxy host is required", "error");
+    if (isWg) {
+      if (!proxy.wireGuardConfig) return toast("Load or paste a Surfshark / WireGuard .conf file", "error");
+    } else if (!proxy.host) {
+      return toast("Proxy host is required", "error");
+    }
     try {
       const res = await callHost("saveProxy", proxy);
       state.proxies = res.proxies;
       closeProxyModal();
       renderProxies();
       renderProfiles();
-      toast("Proxy saved", "success");
+      toast(isWg ? "Surfshark / WireGuard tunnel saved!" : "Proxy saved", "success");
     } catch (err) { toast(err.message, "error"); }
   });
 
