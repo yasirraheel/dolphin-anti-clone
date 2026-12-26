@@ -123,4 +123,11 @@ public sealed class BrowserProfile
     // Optional per-profile bookmarks (one per line: "Title | https://url" or "https://url")
     [JsonPropertyName("profileBookmarks")]
     public string ProfileBookmarks { get; set; } = "";
+
+    // Tracks unsynced local edits so PullAllAsync never overwrites local changes
+    [JsonPropertyName("pendingSync")]
+    public bool PendingSync { get; set; }
+
+    [JsonPropertyName("updatedAt")]
+    public DateTime? UpdatedAt { get; set; }
 }

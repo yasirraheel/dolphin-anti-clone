@@ -1084,24 +1084,28 @@
       backupCodes: $("pBackupCodes") ? $("pBackupCodes").value.trim() : "",
       profileBookmarks: $("pBookmarks") ? $("pBookmarks").value.trim() : ""
     };
-    try {
-      const res = await callHost("saveProfile", profile);
-      state.profiles = res.profiles || state.profiles;
+    await withBtnSpinner($("btnSaveProfile"), "Saving...", async () => {
+      try {
+        const res = await callHost("saveProfile", profile);
+        state.profiles = res.profiles || state.profiles;
 
-      const rawCookies = ($("pCookies").value || "").trim();
-      const savedProfileId = (res.profile && res.profile.id) || profile.id;
-      if (rawCookies && savedProfileId) {
-        const cRes = await callHost("importCookies", { profileId: savedProfileId, raw: rawCookies });
-        toast(cRes.message || "Cookies saved", "success");
-      } else {
-        toast("Profile saved", "success");
+        const rawCookies = ($("pCookies").value || "").trim();
+        const savedProfileId = (res.profile && res.profile.id) || profile.id;
+        if (rawCookies && savedProfileId) {
+          const cRes = await callHost("importCookies", { profileId: savedProfileId, raw: rawCookies });
+          toast(cRes.message || "Cookies saved", "success");
+        } else if (res.syncedToCloud) {
+          toast("Profile saved & synced to cloud!", "success");
+        } else {
+          toast("Profile saved locally (will sync when online)", "info");
+        }
+
+        closeProfileModal();
+        renderProfiles();
+      } catch (err) {
+        toast(err.message, "error");
       }
-
-      closeProfileModal();
-      renderProfiles();
-    } catch (err) {
-      toast(err.message, "error");
-    }
+    });
   });
 
   $("btnLoadCookiesFile").addEventListener("click", async () => {

@@ -542,6 +542,24 @@ public sealed class CloudSyncService
     {
         EnsureAuth();
 
+        // 1. Push any locally edited/unsynced profiles FIRST so local changes are NEVER lost on Sync Now
+        var localProfilesBefore = _storage.LoadProfiles();
+        var dirtyLocalProfiles = new Dictionary<string, BrowserProfile>(StringComparer.Ordinal);
+        foreach (var lp in localProfilesBefore.Where(p => p.PendingSync))
+        {
+            try
+            {
+                await PushProfileAsync(lp);
+                lp.PendingSync = false;
+            }
+            catch
+            {
+                // Still dirty — protect this local version from being overwritten by server
+                dirtyLocalProfiles[lp.Id] = lp;
+            }
+        }
+        _storage.SaveProfiles(localProfilesBefore);
+
         var pRes = await GetAsync(ApiBaseUrl, "/api/profiles", Session!.Token);
         using var pDoc = JsonDocument.Parse(pRes);
         var remoteProfiles = pDoc.RootElement.GetProperty("profiles").Deserialize<List<BrowserProfile>>(JsonOptions)
@@ -555,11 +573,14 @@ public sealed class CloudSyncService
         var remoteProxies = pxDoc.RootElement.GetProperty("proxies").Deserialize<List<ProxyConfig>>(JsonOptions)
                       ?? new List<ProxyConfig>();
 
-        // Preserve any locally created profiles/proxies that haven't synced to the server yet
+        // 2. Preserve any locally created profiles OR still-dirty local edits
         var remoteProfileIds = new HashSet<string>(remoteProfiles.Select(p => p.Id));
-        var localOnlyProfiles = _storage.LoadProfiles().Where(p => !remoteProfileIds.Contains(p.Id)).ToList();
+        var localOnlyProfiles = localProfilesBefore.Where(p => !remoteProfileIds.Contains(p.Id)).ToList();
+        var mergedRemote = remoteProfiles
+            .Select(rp => dirtyLocalProfiles.TryGetValue(rp.Id, out var dirtyLocal) ? dirtyLocal : rp)
+            .ToList();
         var profiles = new List<BrowserProfile>(localOnlyProfiles);
-        profiles.AddRange(remoteProfiles);
+        profiles.AddRange(mergedRemote);
 
         var remoteProxyIds = new HashSet<string>(remoteProxies.Select(p => p.Id));
         var localOnlyProxies = _storage.LoadProxies().Where(p => !remoteProxyIds.Contains(p.Id)).ToList();

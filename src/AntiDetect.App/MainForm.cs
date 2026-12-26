@@ -178,6 +178,9 @@ public sealed class MainForm : Form
                 if (incoming.Seed <= 0)
                     incoming.Seed = Random.Shared.Next(10000, 999999999);
 
+                incoming.UpdatedAt = DateTime.UtcNow;
+                incoming.PendingSync = true;
+
                 if (idx >= 0)
                 {
                     incoming.CreatedAt = profiles[idx].CreatedAt;
@@ -190,11 +193,23 @@ public sealed class MainForm : Form
                     profiles.Insert(0, incoming);
                 }
                 _storage.SaveProfiles(profiles);
+
+                bool syncedToCloud = false;
                 if (_cloudSync.IsAuthenticated)
                 {
-                    _ = Task.Run(async () => { try { await _cloudSync.PushProfileAsync(incoming); } catch { } });
+                    try
+                    {
+                        await _cloudSync.PushProfileAsync(incoming);
+                        incoming.PendingSync = false;
+                        _storage.SaveProfiles(profiles);
+                        syncedToCloud = true;
+                    }
+                    catch
+                    {
+                        // Leave PendingSync = true so PullAll / Sync Now pushes it later without overwriting
+                    }
                 }
-                return new { profile = incoming, profiles };
+                return new { profile = incoming, profiles, syncedToCloud };
             }
 
             case "deleteProfile":
