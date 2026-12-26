@@ -2002,6 +2002,90 @@ input[type="checkbox"] {
   transform: scale(1) translateY(0);
   opacity: 1;
 }
+
+
+/* ---- v1.0.29 True Responsive Accounts Table & Topbar (zero clipped Start button) ---- */
+.data-table {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+.data-table td,
+.data-table th {
+  vertical-align: middle !important;
+}
+.status-pill,
+.proxy-cell,
+.locale-cell,
+.col-actions {
+  white-space: nowrap !important;
+}
+.profile-title-row {
+  flex-wrap: wrap;
+}
+.col-actions {
+  width: 1%;
+  white-space: nowrap !important;
+}
+
+@media (max-width: 1220px) {
+  /* Hide TAGS (col 5) and NOTES (col 6) on medium windows so Actions never clip */
+  .data-table th:nth-child(5),
+  .data-table td:nth-child(5),
+  .data-table th:nth-child(6),
+  .data-table td:nth-child(6) {
+    display: none !important;
+  }
+}
+
+@media (max-width: 1040px) {
+  .sidebar {
+    width: 196px !important;
+  }
+  .data-table th:nth-child(7),
+  .data-table td:nth-child(7) {
+    display: none !important;
+  }
+  .data-table td,
+  .data-table th {
+    padding: 11px 10px !important;
+  }
+  .btn-launch {
+    min-width: 88px !important;
+    height: 36px !important;
+    padding: 0 14px !important;
+    font-size: 13.5px !important;
+  }
+  .row-icon-btn {
+    width: 32px !important;
+    height: 32px !important;
+  }
+  .topbar {
+    gap: 10px !important;
+    padding: 10px 16px !important;
+  }
+  .topbar-right {
+    margin-left: auto !important;
+  }
+}
+
+@media (max-width: 860px) {
+  .sidebar {
+    width: 170px !important;
+  }
+  /* Also hide PROXY (col 4) on very narrow windows so Name + Status + Actions fit cleanly */
+  .data-table th:nth-child(4),
+  .data-table td:nth-child(4) {
+    display: none !important;
+  }
+  .action-icons .row-icon-btn[title="Duplicate profile"],
+  .action-icons .row-icon-btn[title="Open data folder"] {
+    display: none !important;
+  }
+  .search-box {
+    max-width: 100% !important;
+    flex: 1 1 160px !important;
+  }
+}
 @keyframes pvSpin {
   to { transform: rotate(360deg); }
 }

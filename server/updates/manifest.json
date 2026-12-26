@@ -1,12 +1,12 @@
 {
-  "appVersion": "1.0.5",
-  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.5.zip",
-  "appSha256": "C4A5EE256BA0D3EEB7E707697EB0B0EF4A2E82F946342631B220D362F828D9C8",
+  "appVersion": "1.0.6",
+  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.6.zip",
+  "appSha256": "C5F475582F9DA4AF6921E31FD98F5872365C91E0349B06051E3C5BD9836FD8E0",
   "engineVersion": "148.0.7778.215",
   "engineUrl": "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
   "engineSha256": "",
   "rulesVersion": "1",
   "rulesUrl": "https://antidetect.previewforge.online/vault/updates/rules-1.zip",
   "rulesSha256": "C504629DCE7F25A62F322332D054F9E7C7D1C837E40ECF05935CDADCC3514536",
-  "releaseNotes": "Light 653 KB update! Smooth slide-in/out drawer & modal animations, auto Start URL on Purpose selection, and BrowserLeaks always kept in bookmark bar."
+  "releaseNotes": "Light 653 KB update! Responsive Accounts table & topbar so Start button and Actions never clip on smaller windows."
 }
