@@ -1,12 +1,12 @@
 {
-    "appSha256":  "",
-    "engineVersion":  "148.0.7778.215",
-    "appVersion":  "1.0.0",
-    "releaseNotes":  "Initial ProfileVault Personal Edition release",
-    "rulesUrl":  "https://antidetect.previewforge.online/vault/updates/rules-1.zip",
-    "engineSha256":  "",
-    "rulesVersion":  "1",
-    "appUrl":  "https://antidetect.previewforge.online/vault/updates/app-1.0.0.zip",
-    "engineUrl":  "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
-    "rulesSha256":  "C504629DCE7F25A62F322332D054F9E7C7D1C837E40ECF05935CDADCC3514536"
+  "appVersion": "1.0.2",
+  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.2.zip",
+  "appSha256": "CA211AF3942EA702E7D2B1529FB522E6FD95F6D58CC7518970CF0A3CEE5C4F48",
+  "engineVersion": "148.0.7778.215",
+  "engineUrl": "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
+  "engineSha256": "",
+  "rulesVersion": "1",
+  "rulesUrl": "https://antidetect.previewforge.online/vault/updates/rules-1.zip",
+  "rulesSha256": "C504629DCE7F25A62F322332D054F9E7C7D1C837E40ECF05935CDADCC3514536",
+  "releaseNotes": "Encrypted Account Vault & Live 2FA Authenticator, Purpose bookmark presets, per-profile bookmarks, Google default search engine fix, instant cloud save, offline launch protection, and loading spinners."
 }
