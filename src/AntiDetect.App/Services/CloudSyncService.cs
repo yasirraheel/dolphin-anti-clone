@@ -434,7 +434,8 @@ public sealed class CloudSyncService
             string.IsNullOrWhiteSpace(profile.AccountPassword) &&
             string.IsNullOrWhiteSpace(profile.TotpSecret) &&
             string.IsNullOrWhiteSpace(profile.BackupCodes) &&
-            string.IsNullOrWhiteSpace(profile.ProfileBookmarks))
+            string.IsNullOrWhiteSpace(profile.ProfileBookmarks) &&
+            string.IsNullOrWhiteSpace(profile.Purpose))
         {
             return "";
         }
@@ -444,7 +445,8 @@ public sealed class CloudSyncService
             p = profile.AccountPassword ?? "",
             t = profile.TotpSecret ?? "",
             b = profile.BackupCodes ?? "",
-            bk = profile.ProfileBookmarks ?? ""
+            bk = profile.ProfileBookmarks ?? "",
+            pr = profile.Purpose ?? ""
         });
         var key = DeriveProfileSyncKey(ApiBaseUrl, profile.Id);
         return EncryptAesGcm(payload, key);
@@ -464,6 +466,7 @@ public sealed class CloudSyncService
             if (r.TryGetProperty("t", out var tEl)) profile.TotpSecret = tEl.GetString() ?? "";
             if (r.TryGetProperty("b", out var bEl)) profile.BackupCodes = bEl.GetString() ?? "";
             if (r.TryGetProperty("bk", out var bkEl)) profile.ProfileBookmarks = bkEl.GetString() ?? "";
+            if (r.TryGetProperty("pr", out var prEl)) profile.Purpose = prEl.GetString() ?? "";
         }
         catch { }
     }

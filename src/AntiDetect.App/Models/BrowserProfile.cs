@@ -124,6 +124,10 @@ public sealed class BrowserProfile
     [JsonPropertyName("profileBookmarks")]
     public string ProfileBookmarks { get; set; } = "";
 
+    // Account type / purpose preset (google | facebook | tiktok | youtube | instagram | "")
+    [JsonPropertyName("purpose")]
+    public string Purpose { get; set; } = "";
+
     // Tracks unsynced local edits so PullAllAsync never overwrites local changes
     [JsonPropertyName("pendingSync")]
     public bool PendingSync { get; set; }

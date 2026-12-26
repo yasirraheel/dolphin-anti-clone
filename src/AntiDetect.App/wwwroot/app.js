@@ -204,6 +204,20 @@
       .replace(/"/g, "&quot;");
   }
 
+  function purposeBadgeHtml(purpose) {
+    const key = String(purpose || "").toLowerCase();
+    const map = {
+      google: { label: "Google", cls: "purpose-google" },
+      facebook: { label: "Facebook", cls: "purpose-facebook" },
+      tiktok: { label: "TikTok", cls: "purpose-tiktok" },
+      youtube: { label: "YouTube", cls: "purpose-youtube" },
+      instagram: { label: "Instagram", cls: "purpose-instagram" }
+    };
+    const info = map[key];
+    if (!info) return "";
+    return `<span class="purpose-badge ${info.cls}">${info.label}</span>`;
+  }
+
   function renderProfiles() {
     const q = ($("searchInput").value || "").trim().toLowerCase();
     const filter = $("statusFilter").value;
@@ -216,7 +230,7 @@
       if (filter === "running" && !running) return false;
       if (filter === "ready" && running) return false;
       if (!q) return true;
-      const hay = `${p.name} ${p.notes} ${(p.tags || []).join(" ")} ${p.country}`.toLowerCase();
+      const hay = `${p.name} ${p.purpose || ""} ${p.notes} ${(p.tags || []).join(" ")} ${p.country}`.toLowerCase();
       return hay.includes(q);
     });
 
@@ -237,7 +251,10 @@
               <div class="profile-name-cell">
                 <span class="os-badge" title="${escapeHtml(p.platform || "windows")}">${osIconSvg(p.platform)}</span>
                 <div>
-                  <div class="profile-title">${escapeHtml(p.name)}</div>
+                  <div class="profile-title-row">
+                    <span class="profile-title">${escapeHtml(p.name)}</span>
+                    ${purposeBadgeHtml(p.purpose)}
+                  </div>
                   <div class="profile-sub">${escapeHtml(p.browserBrand)} · #${p.seed}</div>
                 </div>
               </div>
@@ -343,7 +360,7 @@
     $("pStartUrl").value = profile ? (profile.startUrl || "") : (state.settings.defaultStartUrl || "https://browserleaks.com/ip");
     $("pAllowedUrls").value = profile && Array.isArray(profile.allowedUrls) ? profile.allowedUrls.join("\n") : "";
     $("pTags").value = profile ? (profile.tags || []).join(", ") : "";
-    if ($("pPurpose")) $("pPurpose").value = "";
+    if ($("pPurpose")) $("pPurpose").value = profile ? (profile.purpose || "") : "";
     if ($("pBookmarks")) $("pBookmarks").value = profile ? (profile.profileBookmarks || "") : "";
     $("pNotes").value = profile ? (profile.notes || "") : "";
     if ($("pAccUser")) $("pAccUser").value = profile ? (profile.accountUsername || "") : "";
@@ -1159,7 +1176,8 @@
       accountPassword: $("pAccPass") ? $("pAccPass").value : "",
       totpSecret: $("pTotpSecret") ? $("pTotpSecret").value.trim() : "",
       backupCodes: $("pBackupCodes") ? $("pBackupCodes").value.trim() : "",
-      profileBookmarks: $("pBookmarks") ? $("pBookmarks").value.trim() : ""
+      profileBookmarks: $("pBookmarks") ? $("pBookmarks").value.trim() : "",
+      purpose: $("pPurpose") ? $("pPurpose").value : ""
     };
     await withBtnSpinner($("btnSaveProfile"), "Saving...", async () => {
       try {

@@ -356,7 +356,14 @@ public sealed class MainForm : Form
                     }
                     if (mergedBookmarks.Count > 0)
                     {
-                        BrowserLauncher.ApplySharedBookmarks(_storage.GetProfileDataDir(profile.Id), mergedBookmarks);
+                        var profileDataDir = _storage.GetProfileDataDir(profile.Id);
+                        BrowserLauncher.ApplySharedBookmarks(profileDataDir, mergedBookmarks);
+                        try
+                        {
+                            var favCacheDir = Path.Combine(_storage.TempDir, "favicons");
+                            await BrowserLauncher.SeedBookmarkFaviconsAsync(profileDataDir, favCacheDir, mergedBookmarks);
+                        }
+                        catch { }
                     }
                 }
                 catch { }

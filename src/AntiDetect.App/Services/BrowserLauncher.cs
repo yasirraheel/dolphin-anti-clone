@@ -284,6 +284,126 @@ public sealed class BrowserLauncher
         catch { }
     }
 
+    private static readonly HttpClient FaviconHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
+
+    /// <summary>
+    /// Pre-fetches 32x32 bookmark favicons (cached on disk) and seeds Chromium's Default\Favicons
+    /// SQLite DB so bookmark bar icons appear immediately on first launch instead of gray globes.
+    /// </summary>
+    public static async Task SeedBookmarkFaviconsAsync(string profileDir, string cacheDir, IReadOnlyList<SharedBookmarkItem> bookmarks)
+    {
+        try
+        {
+            if (bookmarks.Count == 0) return;
+            Directory.CreateDirectory(cacheDir);
+            var defaultDir = Path.Combine(profileDir, "Default");
+            Directory.CreateDirectory(defaultDir);
+            var faviconsPath = Path.Combine(defaultDir, "Favicons");
+
+            // Download & cache PNG bytes per domain first (outside SQLite lock)
+            var items = new List<(string pageUrl, string iconUrl, byte[] png)>();
+            foreach (var b in bookmarks)
+            {
+                if (string.IsNullOrWhiteSpace(b.Url)) continue;
+                if (!Uri.TryCreate(b.Url.Trim(), UriKind.Absolute, out var uri)) continue;
+                var host = uri.Host.ToLowerInvariant();
+                if (string.IsNullOrWhiteSpace(host)) continue;
+
+                var safeHost = new string(host.Select(c => char.IsLetterOrDigit(c) || c == '.' || c == '-' ? c : '_').ToArray());
+                var cacheFile = Path.Combine(cacheDir, safeHost + ".png");
+                byte[]? png = null;
+                if (File.Exists(cacheFile))
+                {
+                    try { png = await File.ReadAllBytesAsync(cacheFile); } catch { }
+                }
+                if (png == null || png.Length < 64)
+                {
+                    try
+                    {
+                        var fetchUrl = $"https://www.google.com/s2/favicons?domain={Uri.EscapeDataString(host)}&sz=32";
+                        var downloaded = await FaviconHttp.GetByteArrayAsync(fetchUrl);
+                        if (downloaded.Length >= 64)
+                        {
+                            png = downloaded;
+                            await File.WriteAllBytesAsync(cacheFile, downloaded);
+                        }
+                    }
+                    catch { }
+                }
+                if (png != null && png.Length >= 64)
+                    items.Add((b.Url.Trim(), $"https://www.google.com/s2/favicons?domain={host}&sz=32", png));
+            }
+
+            if (items.Count == 0 || !File.Exists(faviconsPath)) return;
+
+            var nowWin = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 11644473600L) * 1000000L;
+            using var conn = new SqliteConnection($"Data Source={faviconsPath};Pooling=False");
+            conn.Open();
+
+            // Check that Chromium's tables exist before writing
+            using (var check = conn.CreateCommand())
+            {
+                check.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('favicons','favicon_bitmaps','icon_mapping')";
+                var cnt = Convert.ToInt32(check.ExecuteScalar());
+                if (cnt < 3) return;
+            }
+
+            foreach (var (pageUrl, iconUrl, png) in items)
+            {
+                long iconId;
+                using (var find = conn.CreateCommand())
+                {
+                    find.CommandText = "SELECT id FROM favicons WHERE url = $u LIMIT 1";
+                    find.Parameters.AddWithValue("$u", iconUrl);
+                    var existing = find.ExecuteScalar();
+                    if (existing != null && existing != DBNull.Value)
+                    {
+                        iconId = Convert.ToInt64(existing);
+                    }
+                    else
+                    {
+                        using var ins = conn.CreateCommand();
+                        ins.CommandText = "INSERT INTO favicons (url, icon_type) VALUES ($u, 1); SELECT last_insert_rowid();";
+                        ins.Parameters.AddWithValue("$u", iconUrl);
+                        iconId = Convert.ToInt64(ins.ExecuteScalar());
+                    }
+                }
+
+                // Ensure 32x32 bitmap exists
+                using (var findBmp = conn.CreateCommand())
+                {
+                    findBmp.CommandText = "SELECT COUNT(*) FROM favicon_bitmaps WHERE icon_id = $id";
+                    findBmp.Parameters.AddWithValue("$id", iconId);
+                    if (Convert.ToInt32(findBmp.ExecuteScalar()) == 0)
+                    {
+                        using var insBmp = conn.CreateCommand();
+                        insBmp.CommandText = "INSERT INTO favicon_bitmaps (icon_id, last_updated, image_data, width, height, last_requested) VALUES ($id, $t, $d, 32, 32, $t)";
+                        insBmp.Parameters.AddWithValue("$id", iconId);
+                        insBmp.Parameters.AddWithValue("$t", nowWin);
+                        insBmp.Parameters.AddWithValue("$d", png);
+                        insBmp.ExecuteNonQuery();
+                    }
+                }
+
+                // Map page URL -> icon_id
+                using (var findMap = conn.CreateCommand())
+                {
+                    findMap.CommandText = "SELECT COUNT(*) FROM icon_mapping WHERE page_url = $p";
+                    findMap.Parameters.AddWithValue("$p", pageUrl);
+                    if (Convert.ToInt32(findMap.ExecuteScalar()) == 0)
+                    {
+                        using var insMap = conn.CreateCommand();
+                        insMap.CommandText = "INSERT INTO icon_mapping (page_url, icon_id) VALUES ($p, $id)";
+                        insMap.Parameters.AddWithValue("$p", pageUrl);
+                        insMap.Parameters.AddWithValue("$id", iconId);
+                        insMap.ExecuteNonQuery();
+                    }
+                }
+            }
+        }
+        catch { }
+    }
+
     private static void EnsureProfileDefaults(string profileDir)
     {
         try
