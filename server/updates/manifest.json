@@ -1,12 +1,12 @@
 {
-  "appVersion": "1.0.13",
-  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.13.zip",
-  "appSha256": "5958D3EB5FA90BF34F1427A5667B0273030D069778A9C669DFF3F8AB841D8438",
+  "appVersion": "1.0.14",
+  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.14.zip",
+  "appSha256": "569E2274C95E27153D507EA0E5260B0C2662C5AD5036ACFBD39AAF073AD03587",
   "engineVersion": "148.0.7778.215",
   "engineUrl": "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
   "engineSha256": "",
   "rulesVersion": "1",
   "rulesUrl": "https://antidetect.previewforge.online/vault/updates/rules-1.zip",
   "rulesSha256": "C504629DCE7F25A62F322332D054F9E7C7D1C837E40ECF05935CDADCC3514536",
-  "releaseNotes": "Light 666 KB update! Strict Fail-Closed proxy verification before launch with custom consent modal if a proxy fails to connect."
+  "releaseNotes": "Light 668 KB update! Specific WireGuard/Key Pair error diagnostics from wireproxy logs + longer 18s handshake timeout."
 }

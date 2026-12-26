@@ -16,7 +16,7 @@ public sealed class WireGuardBridgeService
         "https://github.com/windtf/wireproxy/releases/download/v1.1.3/wireproxy_windows_amd64.tar.gz";
 
     private readonly StorageService _storage;
-    private readonly ConcurrentDictionary<string, (Process Proc, string ConfPath, int Port)> _bridges = new();
+    private readonly ConcurrentDictionary<string, (Process Proc, string ConfPath, int Port, StringBuilder Log)> _bridges = new();
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
 
     public WireGuardBridgeService(StorageService storage)
@@ -91,6 +91,9 @@ public sealed class WireGuardBridgeService
 
         try
         {
+            if (rawConf.Contains("<insert_your_private_key_here>", StringComparison.OrdinalIgnoreCase))
+                return (false, "", "Invalid WireGuard PrivateKey (key pair error): replace <insert_your_private_key_here> with your real Surfshark PrivateKey.");
+
             var port = AllocateFreePort();
             var cleanedConf = StripSocks5Section(rawConf.Trim());
             var finalConf = cleanedConf + Environment.NewLine + Environment.NewLine +
@@ -101,12 +104,15 @@ public sealed class WireGuardBridgeService
             var confPath = Path.Combine(_storage.TempDir, $"wg-{profileId}.conf");
             File.WriteAllText(confPath, finalConf, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
+            var logBuf = new StringBuilder();
             var psi = new ProcessStartInfo
             {
                 FileName = WireProxyExePath,
                 Arguments = $"-c \"{confPath}\"",
                 CreateNoWindow = true,
                 UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
                 WindowStyle = ProcessWindowStyle.Hidden,
                 WorkingDirectory = _storage.TempDir
             };
@@ -115,13 +121,23 @@ public sealed class WireGuardBridgeService
             if (proc == null)
                 return (false, "", "Failed to start wireproxy.exe.");
 
+            proc.OutputDataReceived += (_, e) => { if (e.Data != null) lock (logBuf) { if (logBuf.Length < 8192) logBuf.AppendLine(e.Data); } };
+            proc.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (logBuf) { if (logBuf.Length < 8192) logBuf.AppendLine(e.Data); } };
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+
             // Wait up to 4 seconds for the local SOCKS5 port to bind
             var ready = false;
             var sw = Stopwatch.StartNew();
             while (sw.ElapsedMilliseconds < 4000)
             {
                 if (proc.HasExited)
-                    return (false, "", "wireproxy exited immediately. Check your Surfshark/WireGuard .conf file.");
+                {
+                    Thread.Sleep(150);
+                    string rawLog;
+                    lock (logBuf) rawLog = logBuf.ToString().Trim();
+                    return (false, "", FormatWireProxyError(rawLog));
+                }
                 try
                 {
                     using var tcp = new TcpClient();
@@ -140,16 +156,39 @@ public sealed class WireGuardBridgeService
             {
                 try { proc.Kill(entireProcessTree: true); } catch { }
                 TryDeleteFile(confPath);
-                return (false, "", "Local WireGuard SOCKS5 bridge did not open in time.");
+                string rawLog;
+                lock (logBuf) rawLog = logBuf.ToString().Trim();
+                return (false, "", string.IsNullOrWhiteSpace(rawLog) ? "Local WireGuard SOCKS5 bridge did not open in time." : FormatWireProxyError(rawLog));
             }
 
-            _bridges[profileId] = (proc, confPath, port);
+            _bridges[profileId] = (proc, confPath, port, logBuf);
             return (true, $"socks5://127.0.0.1:{port}", "");
         }
         catch (Exception ex)
         {
             return (false, "", $"WireGuard bridge error: {ex.Message}");
         }
+    }
+
+    public string GetBridgeLog(string profileId)
+    {
+        if (!_bridges.TryGetValue(profileId, out var entry)) return "";
+        lock (entry.Log) return entry.Log.ToString();
+    }
+
+    private static string FormatWireProxyError(string rawLog)
+    {
+        if (string.IsNullOrWhiteSpace(rawLog))
+            return "wireproxy exited immediately. Check your Surfshark/WireGuard .conf file.";
+        var lower = rawLog.ToLowerInvariant();
+        var lastLine = rawLog.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? rawLog;
+        if (lower.Contains("insert_your_private_key_here") || lower.Contains("invalid base64"))
+            return $"Key Pair Error (invalid PrivateKey): {lastLine}";
+        if (lower.Contains("privatekey") || lower.Contains("publickey") || lower.Contains("presharedkey") || lower.Contains("key"))
+            return $"WireGuard Key Pair Error: {lastLine}";
+        if (lower.Contains("no such host") || lower.Contains("lookup") || lower.Contains("endpoint"))
+            return $"WireGuard Endpoint Error: {lastLine}";
+        return $"wireproxy error: {lastLine}";
     }
 
     public void StopBridge(string profileId)

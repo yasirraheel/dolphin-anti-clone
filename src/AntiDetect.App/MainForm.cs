@@ -483,7 +483,7 @@ public sealed class MainForm : Form
                     var psi = new System.Diagnostics.ProcessStartInfo
                     {
                         FileName = "curl.exe",
-                        Arguments = $"-sS --max-time 12 {curlProxyArg} http://ip-api.com/json/?fields=status,message,query,country,countryCode,city,isp",
+                        Arguments = $"-sS --max-time 18 {curlProxyArg} http://ip-api.com/json/?fields=status,message,query,country,countryCode,city,isp",
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,
                         UseShellExecute = false,
@@ -497,7 +497,11 @@ public sealed class MainForm : Form
                     await proc.WaitForExitAsync();
 
                     if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
-                        return new { ok = false, message = string.IsNullOrWhiteSpace(stderr) ? "Proxy connection timed out." : stderr.Trim() };
+                    {
+                        var wgLog = isWg && tempBridge != null ? tempBridge.GetBridgeLog(tempId) : "";
+                        var detail = BuildSpecificProxyFailureMessage(stderr, wgLog);
+                        return new { ok = false, message = detail };
+                    }
 
                     using var doc = JsonDocument.Parse(stdout);
                     var r = doc.RootElement;
@@ -1051,7 +1055,7 @@ public sealed class MainForm : Form
             var psi = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = "curl.exe",
-                Arguments = $"-sS --max-time 10 {curlProxyArg} http://ip-api.com/json/?fields=status,message,query,country",
+                Arguments = $"-sS --max-time 18 {curlProxyArg} http://ip-api.com/json/?fields=status,message,query,country",
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
@@ -1065,7 +1069,10 @@ public sealed class MainForm : Form
             await proc.WaitForExitAsync();
 
             if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
-                return (false, string.IsNullOrWhiteSpace(stderr) ? "Proxy connection timed out." : stderr.Trim());
+            {
+                var wgLog = isWg && tempBridge != null ? tempBridge.GetBridgeLog(tempId) : "";
+                return (false, BuildSpecificProxyFailureMessage(stderr, wgLog));
+            }
 
             using var doc = JsonDocument.Parse(stdout);
             var r = doc.RootElement;
@@ -1085,6 +1092,23 @@ public sealed class MainForm : Form
         {
             tempBridge?.StopBridge(tempId);
         }
+    }
+
+    private static string BuildSpecificProxyFailureMessage(string stderr, string wgLog)
+    {
+        if (!string.IsNullOrWhiteSpace(wgLog))
+        {
+            var wl = wgLog.ToLowerInvariant();
+            if (wl.Contains("insert_your_private_key_here") || wl.Contains("invalid base64"))
+                return "WireGuard Key Pair Error: Invalid PrivateKey in .conf file.";
+            if (wl.Contains("received handshake response"))
+                return "WireGuard tunnel connected, but IP check timed out (slow server or rate limit). Try again.";
+            if (wl.Contains("sending handshake initiation"))
+                return "WireGuard handshake failed: wrong PrivateKey/PublicKey pair, expired key, or ISP blocking UDP 51820.";
+            if (wl.Contains("no such host") || wl.Contains("lookup"))
+                return "WireGuard server hostname could not be resolved (check internet/DNS).";
+        }
+        return string.IsNullOrWhiteSpace(stderr) ? "Proxy connection timed out." : stderr.Trim();
     }
 
     private void PostResponse(string? id, bool ok, object? data, string? error)
