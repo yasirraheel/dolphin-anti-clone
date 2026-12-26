@@ -141,11 +141,6 @@ public sealed class BrowserLauncher
         if (!string.IsNullOrWhiteSpace(proxyServer))
         {
             args.Add($"--proxy-server={proxyServer}");
-            if (isWireGuard)
-            {
-                // Route DNS lookups through the per-profile local SOCKS5 WireGuard tunnel (prevents DNS leak)
-                args.Add("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1");
-            }
         }
 
         if (debugPort > 0)

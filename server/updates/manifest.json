@@ -1,12 +1,12 @@
-{
-  "appVersion": "1.0.8",
-  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.8.zip",
-  "appSha256": "ADABF0BF2E978942B9B5082153AD0D8D8802E9EA884C7EB60820AF6E7B40554F",
+﻿{
+  "appVersion": "1.0.9",
+  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.9.zip",
+  "appSha256": "66D18584D1CF981D4F31614242C8E5867E3E4828236BBBB79DDB07A9A638FB45",
   "engineVersion": "148.0.7778.215",
   "engineUrl": "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
   "engineSha256": "",
   "rulesVersion": "1",
   "rulesUrl": "https://antidetect.previewforge.online/vault/updates/rules-1.zip",
   "rulesSha256": "C504629DCE7F25A62F322332D054F9E7C7D1C837E40ECF05935CDADCC3514536",
-  "releaseNotes": "Light 658 KB update! Enabled native right-click spellcheck/dictionary menu, wide Add Proxy modal, clean WireGuard-only fields, searchable proxy country dropdown, and auto Timezone from Country."
+  "releaseNotes": "Light 659 KB update! Removed --host-resolver-rules Chrome warning banner, Purpose presets now replace previous bookmarks cleanly, and polished Proxies card table."
 }

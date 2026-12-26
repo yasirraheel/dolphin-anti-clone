@@ -1169,28 +1169,19 @@
   $("pPurpose")?.addEventListener("change", () => {
     const key = $("pPurpose").value;
     const preset = PURPOSE_PRESETS[key];
-    if (!preset) return;
     const bmEl = $("pBookmarks");
+    if (!preset) {
+      if (bmEl) bmEl.value = "";
+      return;
+    }
     if (bmEl) {
-      const existing = bmEl.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      const seenUrls = new Set(existing.map((l) => {
-        const idx = l.indexOf("|");
-        return (idx >= 0 ? l.slice(idx + 1) : l).trim().toLowerCase();
-      }));
-      preset.bookmarks.forEach((line) => {
-        const idx = line.indexOf("|");
-        const u = (idx >= 0 ? line.slice(idx + 1) : line).trim().toLowerCase();
-        if (!seenUrls.has(u)) {
-          existing.push(line);
-          seenUrls.add(u);
-        }
-      });
-      bmEl.value = existing.join("\n");
+      // Replace with ONLY the selected preset's bookmarks (BrowserLeaks is always kept on launch)
+      bmEl.value = preset.bookmarks.join("\n");
     }
     if ($("pStartUrl")) {
       $("pStartUrl").value = preset.startUrl;
     }
-    toast(`Added ${preset.bookmarks.length} ${key.charAt(0).toUpperCase() + key.slice(1)} bookmarks & updated Start URL!`, "success");
+    toast(`Set ${preset.bookmarks.length} ${key.charAt(0).toUpperCase() + key.slice(1)} bookmarks & updated Start URL!`, "success");
   });
 
   $("pTotpSecret")?.addEventListener("input", refreshTotpPreview);
