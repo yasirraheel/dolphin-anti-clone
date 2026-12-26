@@ -183,7 +183,11 @@
     if (p.proxyOverride) return p.proxyOverride;
     if (!p.proxyId) return "No proxy";
     const px = state.proxies.find((x) => x.id === p.proxyId);
-    return px ? `${px.protocol.toUpperCase()} · ${px.host}:${px.port}` : "No proxy";
+    if (!px) return "No proxy";
+    if (String(px.protocol || "").toLowerCase() === "wireguard") {
+      return `${px.name || getCountryFullName(px.country) || "WireGuard"} (Surfshark)`;
+    }
+    return `${px.name || px.host} (${String(px.protocol || "http").toUpperCase()})`;
   }
 
   function osIconSvg(platform) {

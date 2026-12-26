@@ -2306,6 +2306,24 @@ input[type="checkbox"] {
 .px-live-status.err {
   color: #f87171;
 }
+
+
+/* ---- v1.0.43 Fix Dashboard stat cards crushing/overlapping Your Profiles ---- */
+#view-dashboard {
+  overflow-y: auto !important;
+  display: flex;
+  flex-direction: column;
+}
+#view-dashboard .card-grid {
+  flex: 0 0 auto !important;
+  overflow: visible !important;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) !important;
+}
+#view-dashboard .panel-card,
+#view-dashboard .dash-profiles-card {
+  flex: 0 0 auto !important;
+  overflow: visible !important;
+}
 #pxStdFields[style*="display: none"],
 #pxStdFields[style*="display:none"],
 #pxWgFields[style*="display: none"],
