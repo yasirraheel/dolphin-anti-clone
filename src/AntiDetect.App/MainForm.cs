@@ -377,6 +377,31 @@ public sealed class MainForm : Form
                     ? null
                     : proxies.FirstOrDefault(p => p.Id == profile.ProxyId);
 
+                var allowDirect = payload.TryGetProperty("allowDirectOnProxyFail", out var adEl) && adEl.ValueKind == JsonValueKind.True;
+                var hasAssignedProxy = !string.IsNullOrWhiteSpace(profile.ProxyOverride) || proxy != null;
+
+                // Strict Fail-Closed Proxy Check: if a proxy is assigned, verify it actually connects BEFORE launching!
+                if (hasAssignedProxy && !allowDirect)
+                {
+                    var (pxOk, pxMsg) = await VerifyProxyBeforeLaunchAsync(proxy, profile.ProxyOverride);
+                    if (!pxOk)
+                    {
+                        return new
+                        {
+                            ok = false,
+                            proxyFailed = true,
+                            running = false,
+                            message = $"Proxy failed to connect: {pxMsg}"
+                        };
+                    }
+                }
+                else if (hasAssignedProxy && allowDirect)
+                {
+                    // User explicitly consented to open without proxy using real IP
+                    proxy = null;
+                    profile.ProxyOverride = "";
+                }
+
                 // Always apply local Chromium policies (Google default search engine, HTTPS-first) even offline
                 try
                 {
@@ -981,6 +1006,85 @@ public sealed class MainForm : Form
             rulesVersion = _updateService.GetLocalRulesVersion(),
             cloudAuth = _cloudSync.GetPublicStatus()
         };
+    }
+
+    private async Task<(bool ok, string message)> VerifyProxyBeforeLaunchAsync(ProxyConfig? px, string? proxyOverride)
+    {
+        var isWg = string.IsNullOrWhiteSpace(proxyOverride) &&
+                   px != null &&
+                   string.Equals(px.Protocol, "wireguard", StringComparison.OrdinalIgnoreCase);
+        WireGuardBridgeService? tempBridge = null;
+        var tempId = "pre-" + Guid.NewGuid().ToString("N")[..8];
+        try
+        {
+            string curlProxyArg;
+            if (isWg)
+            {
+                tempBridge = new WireGuardBridgeService(_storage);
+                var (ok, socksUrl, err) = tempBridge.StartBridge(tempId, px!.WireGuardConfig);
+                if (!ok)
+                    return (false, err);
+                curlProxyArg = $"--socks5-hostname {socksUrl.Replace("socks5://", "")}";
+            }
+            else if (!string.IsNullOrWhiteSpace(proxyOverride))
+            {
+                var ov = proxyOverride.Trim();
+                if (ov.StartsWith("socks5://", StringComparison.OrdinalIgnoreCase))
+                    curlProxyArg = $"--socks5-hostname {ov.Substring(9)}";
+                else
+                    curlProxyArg = $"-x {ov}";
+            }
+            else if (px != null)
+            {
+                var scheme = string.IsNullOrWhiteSpace(px.Protocol) ? "http" : px.Protocol.ToLowerInvariant();
+                var auth = !string.IsNullOrWhiteSpace(px.Username) ? $"{px.Username}:{px.Password}@" : "";
+                if (scheme == "socks5")
+                    curlProxyArg = $"--socks5-hostname {auth}{px.Host}:{px.Port}";
+                else
+                    curlProxyArg = $"-x {scheme}://{auth}{px.Host}:{px.Port}";
+            }
+            else
+            {
+                return (true, "Direct");
+            }
+
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "curl.exe",
+                Arguments = $"-sS --max-time 10 {curlProxyArg} http://ip-api.com/json/?fields=status,message,query,country",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            using var proc = System.Diagnostics.Process.Start(psi);
+            if (proc == null)
+                return (false, "Could not run curl.exe for proxy check.");
+            var stdout = await proc.StandardOutput.ReadToEndAsync();
+            var stderr = await proc.StandardError.ReadToEndAsync();
+            await proc.WaitForExitAsync();
+
+            if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
+                return (false, string.IsNullOrWhiteSpace(stderr) ? "Proxy connection timed out." : stderr.Trim());
+
+            using var doc = JsonDocument.Parse(stdout);
+            var r = doc.RootElement;
+            if (r.TryGetProperty("status", out var st) && st.GetString() == "success")
+            {
+                var ip = r.TryGetProperty("query", out var ipEl) ? ipEl.GetString() ?? "" : "";
+                var country = r.TryGetProperty("country", out var cEl) ? cEl.GetString() ?? "" : "";
+                return (true, $"{ip} · {country}");
+            }
+            return (false, r.TryGetProperty("message", out var mEl) ? mEl.GetString() ?? "Proxy check failed." : "Proxy check failed.");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+        finally
+        {
+            tempBridge?.StopBridge(tempId);
+        }
     }
 
     private void PostResponse(string? id, bool ok, object? data, string? error)

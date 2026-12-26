@@ -988,7 +988,8 @@
     await withBtnSpinner(btn, act === "start" ? "Starting..." : "Stopping...", async () => {
       try {
         if (act === "start") {
-          await callHost("launchProfile", { id });
+          const res = await launchProfileSafe(id);
+          if (!res) return;
           state.runningIds.add(id);
           toast("Profile started", "success");
         } else {
@@ -1332,6 +1333,41 @@
     } catch (err) { toast(err.message, "error"); }
   });
 
+  function askProxyFailConsent(reason) {
+    return new Promise((resolve) => {
+      const modal = $("proxyFailModal");
+      const reasonEl = $("proxyFailReason");
+      if (!modal) { resolve(false); return; }
+      if (reasonEl) reasonEl.textContent = reason || "Proxy could not connect.";
+      modal.style.display = "flex";
+      const cleanup = (val) => {
+        modal.style.display = "none";
+        $("btnProxyFailCancel")?.removeEventListener("click", onCancel);
+        $("btnCloseProxyFail")?.removeEventListener("click", onCancel);
+        $("btnProxyFailProceed")?.removeEventListener("click", onProceed);
+        resolve(val);
+      };
+      const onCancel = () => cleanup(false);
+      const onProceed = () => cleanup(true);
+      $("btnProxyFailCancel")?.addEventListener("click", onCancel);
+      $("btnCloseProxyFail")?.addEventListener("click", onCancel);
+      $("btnProxyFailProceed")?.addEventListener("click", onProceed);
+    });
+  }
+
+  async function launchProfileSafe(id) {
+    let res = await callHost("launchProfile", { id });
+    if (res && res.proxyFailed) {
+      const proceed = await askProxyFailConsent(res.message);
+      if (!proceed) {
+        toast("Launch cancelled — proxy required to protect your IP", "info");
+        return null;
+      }
+      res = await callHost("launchProfile", { id, allowDirectOnProxyFail: true });
+    }
+    return res;
+  }
+
   $("profilesTbody").addEventListener("click", async (e) => {
     const btn = e.target.closest("button[data-action]");
     if (!btn) return;
@@ -1345,7 +1381,13 @@
         btn.classList.add("is-loading");
         btn.innerHTML = '<span class="btn-spinner"></span><span>Starting...</span>';
         try {
-          const res = await callHost("launchProfile", { id });
+          const res = await launchProfileSafe(id);
+          if (!res) {
+            btn.disabled = false;
+            btn.classList.remove("is-loading");
+            btn.innerHTML = origHtml;
+            return;
+          }
           state.runningIds.add(id);
           renderProfiles();
           toast(`Profile launched (CDP: ${res.debugPort || "off"})`, "success");

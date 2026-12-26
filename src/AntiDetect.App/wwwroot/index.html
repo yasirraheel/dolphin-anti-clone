@@ -696,7 +696,26 @@
     </div>
   </div>
 
+  <!-- Custom Proxy Failed Consent Modal (Fail-Closed Protection) -->
+  <div class="modal-backdrop" id="proxyFailModal" style="display:none;justify-content:center;align-items:center;z-index:600;">
+    <div class="modal-card" style="width:460px;max-width:92vw;">
+      <div class="drawer-header">
+        <h2 style="color:#f87171;">Proxy Connection Failed</h2>
+        <button class="icon-btn" id="btnCloseProxyFail">&times;</button>
+      </div>
+      <div class="drawer-body" style="gap:10px;display:flex;flex-direction:column;">
+        <p style="color:#fff;font-size:14.5px;line-height:1.5;margin:0;">Browser launch was <strong>blocked</strong> to protect your real IP address.</p>
+        <div class="info-box" id="proxyFailReason" style="color:#fca5a5;border-color:rgba(248,113,113,0.4);"></div>
+        <p class="muted" style="margin:0;">Do you still want to open this profile <strong>WITHOUT a proxy</strong> (using your real ISP IP)?</p>
+      </div>
+      <div class="drawer-footer">
+        <button class="btn btn-outline" id="btnProxyFailCancel">Cancel (Keep Blocked)</button>
+        <button class="btn btn-danger" id="btnProxyFailProceed">Open Without Proxy</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-container" id="toastContainer"></div>
-  <script src="app.js?v=1.0.43"></script>
+  <script src="app.js?v=1.0.45"></script>
 </body>
 </html>
