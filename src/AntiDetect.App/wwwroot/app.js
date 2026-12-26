@@ -1153,6 +1153,7 @@
         "Google Account | https://myaccount.google.com",
         "Family Group | https://myaccount.google.com/family/details",
         "Google Drive | https://drive.google.com",
+        "YouTube | https://www.youtube.com",
         "Google Search | https://www.google.com"
       ]
     },
