@@ -115,7 +115,7 @@ public sealed class MainForm : Form
             await _webView.EnsureCoreWebView2Async(env);
 
             var settings = _webView.CoreWebView2.Settings;
-            settings.AreDefaultContextMenusEnabled = false;
+            settings.AreDefaultContextMenusEnabled = true;
             settings.IsStatusBarEnabled = false;
             settings.AreDevToolsEnabled = true;
 
