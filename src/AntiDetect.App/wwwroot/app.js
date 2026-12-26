@@ -1484,10 +1484,26 @@
         const files = (res && Array.isArray(res.files)) ? res.files : [];
         if (files.length === 0) return;
 
+        // Reuse real PrivateKey from any existing saved Surfshark proxy if imported .conf has placeholder
+        let savedRealPk = "";
+        for (const px of (state.proxies || [])) {
+          const m = String(px.wireGuardConfig || "").match(/^\s*PrivateKey\s*=\s*(\S+)/im);
+          if (m && m[1] && !m[1].includes("insert_your_private_key_here") && m[1].length >= 40) {
+            savedRealPk = m[1];
+            break;
+          }
+        }
+
         let imported = 0;
+        let autoKeyFilled = 0;
         for (const f of files) {
           if (!f.content || !f.content.trim()) continue;
-          const country = detectCountryFromWgConf(f.content, f.fileName) || "US";
+          let confText = f.content.trim();
+          if (savedRealPk && confText.includes("<insert_your_private_key_here>")) {
+            confText = confText.replace(/<insert_your_private_key_here>/g, savedRealPk);
+            autoKeyFilled++;
+          }
+          const country = detectCountryFromWgConf(confText, f.fileName) || "US";
           const name = getAutoProxyName(country);
           const proxy = {
             name,
@@ -1497,7 +1513,7 @@
             port: 0,
             username: "",
             password: "",
-            wireGuardConfig: f.content.trim()
+            wireGuardConfig: confText
           };
           const saveRes = await callHost("saveProxy", proxy);
           state.proxies = saveRes.proxies || state.proxies;
@@ -1505,7 +1521,10 @@
         }
         renderProxies();
         renderProfiles();
-        toast(`Imported ${imported} Surfshark / WireGuard tunnel${imported === 1 ? "" : "s"} automatically!`, "success");
+        toast(
+          `Imported ${imported} tunnel${imported === 1 ? "" : "s"}${autoKeyFilled ? ` (auto-filled PrivateKey in ${autoKeyFilled})` : ""}!`,
+          "success"
+        );
       } catch (err) {
         toast(err.message, "error");
       }
