@@ -1967,6 +1967,41 @@ input[type="checkbox"] {
   border-color: rgba(168, 85, 247, 0.45);
   color: #c084fc;
 }
+
+
+/* ---- v1.0.28 Smooth drawer & modal open/close transitions ---- */
+#profileModal.modal-backdrop,
+#proxyModal.modal-backdrop {
+  background: rgba(0, 0, 0, 0) !important;
+  backdrop-filter: blur(0px);
+  transition: background 0.24s ease, backdrop-filter 0.24s ease;
+}
+#profileModal.modal-backdrop.is-open,
+#proxyModal.modal-backdrop.is-open {
+  background: rgba(0, 0, 0, 0.58) !important;
+  backdrop-filter: blur(3px);
+}
+#profileModal .drawer {
+  transform: translateX(100%);
+  opacity: 0.7;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  will-change: transform, opacity;
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.45);
+}
+#profileModal.is-open .drawer {
+  transform: translateX(0);
+  opacity: 1;
+}
+#proxyModal .modal-card {
+  transform: scale(0.95) translateY(10px);
+  opacity: 0;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  will-change: transform, opacity;
+}
+#proxyModal.is-open .modal-card {
+  transform: scale(1) translateY(0);
+  opacity: 1;
+}
 @keyframes pvSpin {
   to { transform: rotate(360deg); }
 }

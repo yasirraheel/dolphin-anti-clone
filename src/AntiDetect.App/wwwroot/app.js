@@ -382,12 +382,19 @@
     if ($("pBackupCodes")) $("pBackupCodes").value = profile ? (profile.backupCodes || "") : "";
     startTotpPreviewTimer();
     $("pCookies").value = "";
-    $("profileModal").style.display = "flex";
+    const modal = $("profileModal");
+    modal.style.display = "flex";
+    requestAnimationFrame(() => modal.classList.add("is-open"));
   }
 
   function closeProfileModal() {
     stopTotpPreviewTimer();
-    $("profileModal").style.display = "none";
+    const modal = $("profileModal");
+    if (!modal) return;
+    modal.classList.remove("is-open");
+    setTimeout(() => {
+      if (!modal.classList.contains("is-open")) modal.style.display = "none";
+    }, 240);
   }
 
   // ---- Pure WebCrypto RFC 6238 TOTP (Google Authenticator compatible, offline) ----
@@ -1055,13 +1062,22 @@
   $("profileModal")?.addEventListener("mousedown", (e) => {
     if (e.target === $("profileModal")) closeProfileModal();
   });
+  function closeProxyModal() {
+    const pm = $("proxyModal");
+    if (!pm) return;
+    pm.classList.remove("is-open");
+    setTimeout(() => {
+      if (!pm.classList.contains("is-open")) pm.style.display = "none";
+    }, 220);
+  }
+
   $("proxyModal")?.addEventListener("mousedown", (e) => {
-    if (e.target === $("proxyModal")) $("proxyModal").style.display = "none";
+    if (e.target === $("proxyModal")) closeProxyModal();
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if ($("profileModal")?.style.display === "flex") closeProfileModal();
-      if ($("proxyModal")?.style.display === "flex") $("proxyModal").style.display = "none";
+      if ($("proxyModal")?.style.display === "flex") closeProxyModal();
     }
   });
   $("btnRandomSeed").addEventListener("click", () => {
@@ -1138,10 +1154,10 @@
       });
       bmEl.value = existing.join("\n");
     }
-    if (!$("pId").value && $("pStartUrl")) {
+    if ($("pStartUrl")) {
       $("pStartUrl").value = preset.startUrl;
     }
-    toast(`Added ${preset.bookmarks.length} ${key.charAt(0).toUpperCase() + key.slice(1)} bookmarks!`, "success");
+    toast(`Added ${preset.bookmarks.length} ${key.charAt(0).toUpperCase() + key.slice(1)} bookmarks & updated Start URL!`, "success");
   });
 
   $("pTotpSecret")?.addEventListener("input", refreshTotpPreview);
@@ -1372,12 +1388,14 @@
     $("pxPort").value = "8080";
     $("pxUser").value = "";
     $("pxPass").value = "";
-    $("proxyModal").style.display = "flex";
+    const pm = $("proxyModal");
+    pm.style.display = "flex";
+    requestAnimationFrame(() => pm.classList.add("is-open"));
   };
   $("btnAddProxy").addEventListener("click", openProxyModal);
   $("btnEmptyAddProxy").addEventListener("click", openProxyModal);
-  $("btnCloseProxyModal").addEventListener("click", () => ($("proxyModal").style.display = "none"));
-  $("btnCancelProxy").addEventListener("click", () => ($("proxyModal").style.display = "none"));
+  $("btnCloseProxyModal").addEventListener("click", closeProxyModal);
+  $("btnCancelProxy").addEventListener("click", closeProxyModal);
 
   $("btnSaveProxy").addEventListener("click", async () => {
     const proxy = {
@@ -1394,7 +1412,7 @@
     try {
       const res = await callHost("saveProxy", proxy);
       state.proxies = res.proxies;
-      $("proxyModal").style.display = "none";
+      closeProxyModal();
       renderProxies();
       renderProfiles();
       toast("Proxy saved", "success");

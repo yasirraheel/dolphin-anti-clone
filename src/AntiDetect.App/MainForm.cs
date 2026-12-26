@@ -354,6 +354,11 @@ public sealed class MainForm : Form
                                 mergedBookmarks.Add(new SharedBookmarkItem { Title = string.IsNullOrWhiteSpace(title) ? url : title, Url = url });
                         }
                     }
+                    // Always include BrowserLeaks bookmark on every profile for quick IP/fingerprint checks
+                    var defaultBlUrl = "https://browserleaks.com/ip";
+                    if (seenUrls.Add(defaultBlUrl))
+                        mergedBookmarks.Add(new SharedBookmarkItem { Title = "BrowserLeaks", Url = defaultBlUrl });
+
                     if (mergedBookmarks.Count > 0)
                     {
                         var profileDataDir = _storage.GetProfileDataDir(profile.Id);
