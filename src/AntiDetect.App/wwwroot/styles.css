@@ -2143,11 +2143,23 @@ input[type="checkbox"] {
   width: 680px !important;
   max-width: 94vw !important;
   max-height: 92vh !important;
-  overflow: hidden !important;
+  overflow: visible !important;
 }
 #proxyModal .drawer-body {
+  overflow: visible !important;
+  max-height: none !important;
+}
+#proxyModal .drawer-footer {
+  border-radius: 0 0 6px 6px !important;
+}
+#proxyModal .pv-select-menu {
+  z-index: 9999 !important;
+  max-height: 260px !important;
   overflow-y: auto !important;
-  max-height: calc(92vh - 120px) !important;
+}
+#proxyModal .pv-select-wrap.open {
+  position: relative !important;
+  z-index: 9998 !important;
 }
 #pxStdFields[style*="display: none"],
 #pxStdFields[style*="display:none"],

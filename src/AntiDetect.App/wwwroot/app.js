@@ -1390,9 +1390,6 @@
       const res = await callHost("browseWireGuardConf");
       if (res && res.content) {
         $("pxWgConfig").value = res.content;
-        if (!$("pxName").value.trim() && res.fileName) {
-          $("pxName").value = res.fileName.replace(/\.conf$/i, "");
-        }
         toast(`Loaded ${res.fileName || "WireGuard config"}`, "success");
       }
     } catch (err) { toast(err.message, "error"); }
@@ -1419,14 +1416,35 @@
   $("btnCloseProxyModal").addEventListener("click", closeProxyModal);
   $("btnCancelProxy").addEventListener("click", closeProxyModal);
 
+  function getAutoProxyName(countryCode) {
+    const code = String(countryCode || "").trim().toUpperCase();
+    let baseName = code || "Proxy";
+    if (Array.isArray(window.__PV_COUNTRIES)) {
+      const hit = window.__PV_COUNTRIES.find((c) => c.value.toUpperCase() === code);
+      if (hit && hit.label) {
+        baseName = hit.label.split("(")[0].trim() || baseName;
+      }
+    }
+    const existingNames = new Set((state.proxies || []).map((px) => String(px.name || "").trim().toLowerCase()));
+    if (!existingNames.has(baseName.toLowerCase())) return baseName;
+    let n = 2;
+    while (existingNames.has(`${baseName} ${n}`.toLowerCase())) n++;
+    return `${baseName} ${n}`;
+  }
+
   $("btnSaveProxy").addEventListener("click", async () => {
     const protocol = $("pxProtocol").value;
     const isWg = protocol === "wireguard";
+    const country = $("pxCountry").value.trim().toUpperCase();
+    let name = $("pxName").value.trim();
+    if (!name) {
+      name = getAutoProxyName(country);
+    }
     const proxy = {
       id: $("pxId").value || undefined,
-      name: $("pxName").value.trim(),
+      name,
       protocol,
-      country: $("pxCountry").value.trim().toUpperCase(),
+      country,
       host: isWg ? "WireGuard Tunnel" : $("pxHost").value.trim(),
       port: isWg ? 0 : (Number($("pxPort").value) || 8080),
       username: isWg ? "" : $("pxUser").value.trim(),
@@ -2094,8 +2112,23 @@
   };
 
   function enhanceAll() {
+    window.__PV_COUNTRIES = COUNTRIES;
     ["pLanguage", "sDefaultLanguage"].forEach((id) => attachSearchableDropdown(document.getElementById(id), LANGUAGES, "Search language (e.g. en-US, English, Urdu)"));
     ["pCountry", "pxCountry"].forEach((id) => attachSearchableDropdown(document.getElementById(id), COUNTRIES, "Search country (e.g. US, Pakistan, UK)"));
+
+    const pxCountryEl = document.getElementById("pxCountry");
+    const pxNameEl = document.getElementById("pxName");
+    if (pxCountryEl && pxNameEl) {
+      pxCountryEl.addEventListener("change", () => {
+        if (!pxNameEl.value.trim() || pxNameEl.dataset.autoNamed === "1") {
+          pxNameEl.value = getAutoProxyName(pxCountryEl.value);
+          pxNameEl.dataset.autoNamed = "1";
+        }
+      });
+      pxNameEl.addEventListener("input", () => {
+        pxNameEl.dataset.autoNamed = "0";
+      });
+    }
 
     const pCountryEl = document.getElementById("pCountry");
     const pTzEl = document.getElementById("pTimezone");
