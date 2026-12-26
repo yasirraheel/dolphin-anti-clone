@@ -1,12 +1,12 @@
 {
-  "appVersion": "1.0.15",
-  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.15.zip",
-  "appSha256": "23B204179AECC250A0DE1544F4049556B366116E496C372BEA4512EA08283505",
+  "appVersion": "1.0.16",
+  "appUrl": "https://antidetect.previewforge.online/vault/updates/app-1.0.16.zip",
+  "appSha256": "53CFED167A257A809103F070CA45F065E1C21D7B6B9F85855A56B1FB709A2B2A",
   "engineVersion": "148.0.7778.215",
   "engineUrl": "https://github.com/adryfish/fingerprint-chromium/releases/download/148.0.7778.215/ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip",
   "engineSha256": "",
   "rulesVersion": "1",
   "rulesUrl": "https://antidetect.previewforge.online/vault/updates/rules-1.zip",
   "rulesSha256": "C504629DCE7F25A62F322332D054F9E7C7D1C837E40ECF05935CDADCC3514536",
-  "releaseNotes": "Light 672 KB update! Enabled native Chrome Save Password popup, auto-extract & AES-256-GCM encrypted cloud sync of saved browser passwords, and Saved Browser Passwords viewer inside each profile."
+  "releaseNotes": "Light 673 KB update! Enabled Chromium autofill, credentials_enable_autosignin, and profile address/password autofill preferences."
 }

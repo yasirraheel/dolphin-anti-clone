@@ -302,11 +302,18 @@ public sealed class BrowserLauncher
             barObj["show_on_all_tabs"] = true;
             prefsObj["bookmark_bar"] = barObj;
 
-            // Enable Chromium's native "Save password?" prompt so saved passwords sync to ProfileVault cloud
+            // Enable Chromium's native "Save password?", autofill, & auto-signin preferences
             prefsObj["credentials_enable_service"] = true;
+            prefsObj["credentials_enable_autosignin"] = true;
             var profileObj = prefsObj["profile"] as JsonObject ?? new JsonObject();
             profileObj["password_manager_enabled"] = true;
             prefsObj["profile"] = profileObj;
+
+            var autofillObj = prefsObj["autofill"] as JsonObject ?? new JsonObject();
+            autofillObj["enabled"] = true;
+            autofillObj["profile_enabled"] = true;
+            autofillObj["credit_card_enabled"] = true;
+            prefsObj["autofill"] = autofillObj;
 
             File.WriteAllText(prefsPath, prefsObj.ToJsonString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         }
