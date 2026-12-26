@@ -2161,6 +2161,90 @@ input[type="checkbox"] {
   position: relative !important;
   z-index: 9998 !important;
 }
+
+
+/* ---- v1.0.35 Partitioned Proxies Table Card & Styled Rows ---- */
+#view-proxies .proxies-section-wrap {
+  padding: 20px 22px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+#view-proxies .proxies-card {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+#view-proxies .proxies-card .data-table {
+  margin: 0 !important;
+}
+#view-proxies .proxies-card thead th {
+  background: color-mix(in srgb, var(--bg-primary) 78%, #000 22%);
+  border-bottom: 1px solid var(--border) !important;
+  padding: 13px 16px !important;
+}
+#view-proxies .proxies-card tbody tr {
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background 0.12s ease;
+}
+#view-proxies .proxies-card tbody tr:last-child {
+  border-bottom: none;
+}
+#view-proxies .proxies-card tbody tr:hover {
+  background: var(--accent-soft);
+}
+#view-proxies .proxies-card tbody td {
+  padding: 14px 16px !important;
+}
+.px-row-name {
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.px-proto-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+}
+.px-proto-wg {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+.px-endpoint-wg {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.px-country-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  white-space: nowrap;
+}
+.px-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+#view-proxies .wg-guide-card {
+  margin: 0 !important;
+}
 #pxStdFields[style*="display: none"],
 #pxStdFields[style*="display:none"],
 #pxWgFields[style*="display: none"],

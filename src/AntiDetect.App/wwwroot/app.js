@@ -317,6 +317,16 @@
     updateBulkBar();
   }
 
+  function getCountryFullName(code) {
+    const c = String(code || "").trim().toUpperCase();
+    if (!c) return "";
+    if (Array.isArray(window.__PV_COUNTRIES)) {
+      const hit = window.__PV_COUNTRIES.find((x) => x.value.toUpperCase() === c);
+      if (hit && hit.label) return hit.label.split("(")[0].trim();
+    }
+    return c;
+  }
+
   function renderProxies() {
     const tbody = $("proxiesTbody");
     $("navProxyCount").textContent = state.proxies.length;
@@ -326,18 +336,37 @@
       return;
     }
     $("proxiesEmpty").style.display = "none";
-    tbody.innerHTML = state.proxies.map((px) => `
+    tbody.innerHTML = state.proxies.map((px) => {
+      const isWg = String(px.protocol || "").toLowerCase() === "wireguard";
+      const protoBadge = isWg
+        ? '<span class="px-proto-badge px-proto-wg">WIREGUARD</span>'
+        : `<span class="px-proto-badge">${escapeHtml((px.protocol || "http").toUpperCase())}</span>`;
+      const endpointText = isWg
+        ? '<span class="px-endpoint-wg">Local SOCKS5 Bridge</span>'
+        : `${escapeHtml(px.host)}:${px.port}`;
+      const cName = getCountryFullName(px.country);
+      const countryText = px.country
+        ? (cName && cName !== px.country ? `${escapeHtml(px.country)} · ${escapeHtml(cName)}` : escapeHtml(px.country))
+        : "—";
+      const authText = isWg
+        ? '<span class="profile-sub">Key Pair (.conf)</span>'
+        : (px.username ? escapeHtml(px.username) : '<span class="profile-sub">None</span>');
+      return `
       <tr>
-        <td><strong>${escapeHtml(px.name || px.host)}</strong></td>
-        <td>${escapeHtml((px.protocol || "http").toUpperCase())}</td>
-        <td>${escapeHtml(px.host)}:${px.port}</td>
-        <td>${px.username ? escapeHtml(px.username) : '<span class="profile-sub">None</span>'}</td>
-        <td>${escapeHtml(px.country || "—")}</td>
+        <td><strong class="px-row-name">${escapeHtml(px.name || cName || px.host)}</strong></td>
+        <td>${protoBadge}</td>
+        <td>${endpointText}</td>
+        <td>${authText}</td>
+        <td><span class="px-country-pill">${countryText}</span></td>
         <td class="col-actions">
-          <button class="btn btn-sm btn-ghost" data-px-delete="${escapeHtml(px.id)}">Delete</button>
+          <div class="px-row-actions">
+            <button class="btn btn-sm btn-outline" data-px-edit="${escapeHtml(px.id)}">Edit</button>
+            <button class="btn btn-sm btn-danger" data-px-delete="${escapeHtml(px.id)}">Delete</button>
+          </div>
         </td>
       </tr>
-    `).join("");
+      `;
+    }).join("");
   }
 
   function updateBulkBar() {
@@ -349,9 +378,13 @@
   function populateProxySelect(selectedId) {
     const sel = $("pProxyId");
     sel.innerHTML = `<option value="">No proxy (Direct)</option>` +
-      state.proxies.map((px) =>
-        `<option value="${escapeHtml(px.id)}">${escapeHtml(px.name || px.host)} (${escapeHtml(px.protocol)}://${escapeHtml(px.host)}:${px.port})</option>`
-      ).join("");
+      state.proxies.map((px) => {
+        const isWg = String(px.protocol || "").toLowerCase() === "wireguard";
+        const label = isWg
+          ? `${px.name || getCountryFullName(px.country) || "WireGuard"} (Surfshark WireGuard)`
+          : `${px.name || px.host} (${px.protocol}://${px.host}:${px.port})`;
+        return `<option value="${escapeHtml(px.id)}">${escapeHtml(label)}</option>`;
+      }).join("");
     sel.value = selectedId || "";
   }
 
@@ -1396,23 +1429,28 @@
   });
 
   // Proxies
-  const openProxyModal = () => {
-    $("pxId").value = "";
-    $("pxName").value = "";
-    $("pxProtocol").value = "http";
-    $("pxCountry").value = "US";
-    $("pxHost").value = "";
-    $("pxPort").value = "8080";
-    $("pxUser").value = "";
-    $("pxPass").value = "";
-    if ($("pxWgConfig")) $("pxWgConfig").value = "";
+  const openProxyModal = (existing = null) => {
+    const isEdit = !!existing;
+    $("pxId").value = isEdit ? existing.id : "";
+    $("pxName").value = isEdit ? (existing.name || "") : "";
+    $("pxName").dataset.autoNamed = isEdit ? "0" : "1";
+    $("pxProtocol").value = isEdit ? (existing.protocol || "http") : "http";
+    $("pxProtocol").dispatchEvent(new Event("change", { bubbles: true }));
+    $("pxCountry").value = isEdit ? (existing.country || "US") : "US";
+    $("pxHost").value = isEdit && existing.protocol !== "wireguard" ? (existing.host || "") : "";
+    $("pxPort").value = isEdit && existing.port ? String(existing.port) : "8080";
+    $("pxUser").value = isEdit ? (existing.username || "") : "";
+    $("pxPass").value = isEdit ? (existing.password || "") : "";
+    if ($("pxWgConfig")) $("pxWgConfig").value = isEdit ? (existing.wireGuardConfig || "") : "";
+    const titleEl = $("proxyModal")?.querySelector(".drawer-header h2");
+    if (titleEl) titleEl.textContent = isEdit ? "Edit Proxy" : "Add Proxy";
     syncProxyModalFields();
     const pm = $("proxyModal");
     pm.style.display = "flex";
     requestAnimationFrame(() => pm.classList.add("is-open"));
   };
-  $("btnAddProxy").addEventListener("click", openProxyModal);
-  $("btnEmptyAddProxy").addEventListener("click", openProxyModal);
+  $("btnAddProxy").addEventListener("click", () => openProxyModal(null));
+  $("btnEmptyAddProxy").addEventListener("click", () => openProxyModal(null));
   $("btnCloseProxyModal").addEventListener("click", closeProxyModal);
   $("btnCancelProxy").addEventListener("click", closeProxyModal);
 
@@ -1467,6 +1505,12 @@
   });
 
   $("proxiesTbody").addEventListener("click", async (e) => {
+    const editId = e.target.dataset.pxEdit;
+    if (editId) {
+      const px = state.proxies.find((x) => x.id === editId);
+      if (px) openProxyModal(px);
+      return;
+    }
     const id = e.target.dataset.pxDelete;
     if (!id) return;
     const res = await callHost("deleteProxy", { id });
