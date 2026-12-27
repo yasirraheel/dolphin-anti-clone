@@ -1302,6 +1302,7 @@
       $("btnEnable2fa").style.display = a.totpEnabled ? "none" : "inline-flex";
       $("btnDisable2fa").style.display = a.totpEnabled ? "inline-flex" : "none";
     }
+    refreshWgDefaultKeyInput();
   }
 
   $("btnCloudLogin").addEventListener("click", async (e) => {
@@ -1971,10 +1972,25 @@
     return "";
   }
 
+  function getWgDefaultKeyStorageKey() {
+    const email = (state.cloudAuth && state.cloudAuth.email) ? state.cloudAuth.email.trim().toLowerCase() : "";
+    return email ? `pv_default_wg_pk:${email}` : "";
+  }
+  function refreshWgDefaultKeyInput() {
+    const k = getWgDefaultKeyStorageKey();
+    const inp = $("wgDefaultPrivateKey");
+    if (inp) {
+      inp.value = k ? (localStorage.getItem(k) || "") : "";
+      inp.type = "password";
+    }
+    if ($("btnToggleWgDefaultKey")) $("btnToggleWgDefaultKey").textContent = "Show";
+  }
   function getDefaultWgPrivateKey() {
-    const saved = (localStorage.getItem("pv_default_wg_pk") || "").trim();
+    const k = getWgDefaultKeyStorageKey();
+    const saved = k ? (localStorage.getItem(k) || "").trim() : "";
     if (saved && !saved.includes("insert_your_private_key_here")) return saved;
     for (const px of (state.proxies || [])) {
+      if (px.isOwner === false) continue; // NEVER read another user's or admin's shared proxy key!
       const m = String(px.wireGuardConfig || "").match(/^\s*PrivateKey\s*=\s*(\S+)/im);
       if (m && m[1] && !m[1].includes("insert_your_private_key_here") && m[1].length >= 40) {
         return m[1];
@@ -1998,9 +2014,8 @@
     return { text: out, replaced };
   }
 
-  if ($("wgDefaultPrivateKey")) {
-    $("wgDefaultPrivateKey").value = localStorage.getItem("pv_default_wg_pk") || "";
-  }
+  // Scoped per user inside refreshWgDefaultKeyInput() (called by renderCloudAuth)
+  refreshWgDefaultKeyInput();
   $("btnToggleWgDefaultKey")?.addEventListener("click", () => {
     const inp = $("wgDefaultPrivateKey");
     const btn = $("btnToggleWgDefaultKey");
@@ -2009,9 +2024,11 @@
     else { inp.type = "password"; btn.textContent = "Show"; }
   });
   $("btnSaveWgDefaultKey")?.addEventListener("click", () => {
+    const k = getWgDefaultKeyStorageKey();
+    if (!k) return;
     const val = ($("wgDefaultPrivateKey")?.value || "").trim();
     if (!val) {
-      localStorage.removeItem("pv_default_wg_pk");
+      localStorage.removeItem(k);
       toast("Default Private Key cleared", "info");
       return;
     }
@@ -2019,7 +2036,7 @@
       toast("Enter a valid Base64 WireGuard PrivateKey", "error");
       return;
     }
-    localStorage.setItem("pv_default_wg_pk", val);
+    localStorage.setItem(k, val);
     toast("Default Private Key saved! New .conf imports will auto-fill it.", "success");
   });
 

@@ -649,8 +649,18 @@ public sealed class MainForm : Form
                 }
                 var proxies = _storage.LoadProxies();
                 var idx = proxies.FindIndex(p => p.Id == incoming.Id);
-                if (idx >= 0) proxies[idx] = incoming;
-                else proxies.Insert(0, incoming);
+                if (idx >= 0)
+                {
+                    if (!proxies[idx].IsOwner && !_cloudSync.IsAdmin)
+                        throw new InvalidOperationException("Shared admin proxies are read-only and cannot be edited.");
+                    incoming.IsOwner = proxies[idx].IsOwner;
+                    proxies[idx] = incoming;
+                }
+                else
+                {
+                    incoming.IsOwner = true;
+                    proxies.Insert(0, incoming);
+                }
                 _storage.SaveProxies(proxies);
                 return new { proxy = incoming, proxies };
             }
@@ -658,7 +668,11 @@ public sealed class MainForm : Form
             case "deleteProxy":
             {
                 var id = payload.GetProperty("id").GetString() ?? "";
-                var proxies = _storage.LoadProxies().Where(p => p.Id != id).ToList();
+                var currentProxies = _storage.LoadProxies();
+                var target = currentProxies.FirstOrDefault(p => p.Id == id);
+                if (target != null && !target.IsOwner && !_cloudSync.IsAdmin)
+                    throw new InvalidOperationException("Shared admin proxies cannot be deleted.");
+                var proxies = currentProxies.Where(p => p.Id != id).ToList();
                 _storage.SaveProxies(proxies);
                 return new { proxies };
             }
