@@ -2248,6 +2248,7 @@
   $("sAppProxyId")?.addEventListener("change", async () => {
     if (suppressAppProxyAutoConnect) return;
     const selectedId = $("sAppProxyId").value || null;
+    if ((state.settings?.appProxyId || null) === selectedId) return;
     const selectedLabel = $("sAppProxyId").selectedOptions[0]?.textContent || "Direct";
     setAppProxyBadge("connecting", selectedId ? `Connecting to ${selectedLabel}...` : "Switching to Direct...");
     try {
@@ -2274,6 +2275,8 @@
   });
 
   $("btnSaveSettings").addEventListener("click", async (e) => {
+    const newAppProxyId = $("sAppProxyId") ? ($("sAppProxyId").value || null) : null;
+    const proxyWillChange = (state.settings?.appProxyId || null) !== newAppProxyId;
     const s = {
       ...state.settings,
       enginePath: $("sEnginePath").value.trim(),
@@ -2283,25 +2286,31 @@
       enableCdpPort: $("sEnableCdp").checked,
       manifestUrl: $("sManifestUrl").value.trim(),
       autoCheckUpdates: $("sAutoCheckUpdates").checked,
-      appProxyId: $("sAppProxyId") ? ($("sAppProxyId").value || null) : null
+      appProxyId: newAppProxyId
     };
-    setAppProxyBadge("connecting", s.appProxyId ? "Connecting to selected proxy..." : "Switching to Direct...");
+    if (proxyWillChange) {
+      setAppProxyBadge("connecting", newAppProxyId ? "Connecting to selected proxy..." : "Switching to Direct...");
+    }
     await withBtnSpinner(e.currentTarget, "Saving...", async () => {
       try {
         const res = await callHost("saveSettings", s);
         state.settings = res.settings;
         state.engineAvailable = res.engineAvailable;
         state.resolvedEnginePath = res.resolvedEnginePath;
-        state.appProxyStatus = res.appProxyStatus || "Direct (no proxy)";
         renderEngineStatus();
-        if (res.appProxyStatus && res.appProxyStatus.toLowerCase().includes("failed")) {
-          setAppProxyBadge("err", res.appProxyStatus);
-          toast(res.appProxyStatus, "error");
+        if (res.proxyChanged) {
+          state.appProxyStatus = res.appProxyStatus || "Direct (no proxy)";
+          if (res.appProxyStatus && res.appProxyStatus.toLowerCase().includes("failed")) {
+            setAppProxyBadge("err", res.appProxyStatus);
+            toast(res.appProxyStatus, "error");
+          } else {
+            await runAppProxyLiveTest(null);
+          }
         } else {
-          await runAppProxyLiveTest(null);
+          toast("Settings saved (proxy connection kept intact)", "success");
         }
       } catch (err) {
-        setAppProxyBadge("err", err.message);
+        if (proxyWillChange) setAppProxyBadge("err", err.message);
         toast(err.message, "error");
       }
     });

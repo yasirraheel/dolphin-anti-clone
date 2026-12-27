@@ -2,7 +2,7 @@
   "appName": "ProfileVault",
   "shortName": "PV",
   "tagline": "Encrypted Profile Vault",
-  "appVersion": "1.0.19",
+  "appVersion": "1.0.20",
   "dataFolderName": "ProfileVault",
   "accentColor": "#10b981",
   "accentHover": "#059669",

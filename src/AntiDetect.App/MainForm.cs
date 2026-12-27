@@ -666,14 +666,17 @@ public sealed class MainForm : Form
             {
                 var incoming = payload.Deserialize<AppSettings>(JsonOptions)
                                ?? throw new InvalidOperationException("Invalid settings payload.");
+                var prev = _storage.LoadSettings();
+                var proxyChanged = !string.Equals(prev.AppProxyId ?? "", incoming.AppProxyId ?? "", StringComparison.Ordinal);
                 _storage.SaveSettings(incoming);
-                var proxyStatus = ApplyAppProxy(incoming);
+                var proxyStatus = proxyChanged ? ApplyAppProxy(incoming) : _appProxyStatus;
                 return new
                 {
                     settings = incoming,
                     engineAvailable = _launcher.IsEngineAvailable(incoming),
                     resolvedEnginePath = _launcher.ResolveEnginePath(incoming),
-                    appProxyStatus = proxyStatus
+                    appProxyStatus = proxyStatus,
+                    proxyChanged
                 };
             }
 
