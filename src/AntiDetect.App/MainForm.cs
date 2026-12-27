@@ -1178,6 +1178,7 @@ public sealed class MainForm : Form
                 _cloudSync.ConfigureAppProxy(null);
                 _appProxyStatus = "Direct (no proxy)";
                 await _cloudSync.LogoutAsync();
+                _cloudSync.ClearLocalCache();
                 return new { auth = _cloudSync.GetPublicStatus(), appProxyStatus = _appProxyStatus };
             }
 
@@ -1229,7 +1230,9 @@ public sealed class MainForm : Form
     private object BuildState()
     {
         var settings = _storage.LoadSettings();
-        var profiles = _storage.LoadProfiles();
+        var cacheOwned = _cloudSync.IsLocalCacheOwnedByCurrentUser();
+        var profiles = cacheOwned ? _storage.LoadProfiles() : new List<BrowserProfile>();
+        var proxies = cacheOwned ? _storage.LoadProxies() : new List<ProxyConfig>();
         // Hydrate ProfileBookmarks from each profile's existing Chrome Default\Bookmarks if empty
         foreach (var p in profiles)
         {
@@ -1268,7 +1271,7 @@ public sealed class MainForm : Form
             logoDataUri = _brandService.LogoDataUri,
             settings,
             profiles,
-            proxies = _storage.LoadProxies(),
+            proxies,
             runningIds = _launcher.GetRunningProfileIds(),
             engineAvailable = _launcher.IsEngineAvailable(settings),
             resolvedEnginePath = _launcher.ResolveEnginePath(settings),

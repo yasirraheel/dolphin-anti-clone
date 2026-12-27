@@ -64,7 +64,38 @@ public sealed class CloudSyncService
     private readonly CookieService _cookies;
 
     private string SessionFile => Path.Combine(_storage.DataDir, "auth.json");
+    private string CacheOwnerFile => Path.Combine(_storage.DataDir, "cache_owner.txt");
     public AuthSession? Session { get; private set; }
+
+    public bool IsLocalCacheOwnedByCurrentUser()
+    {
+        if (!IsAuthenticated) return false;
+        try
+        {
+            if (!File.Exists(CacheOwnerFile)) return false;
+            var owner = File.ReadAllText(CacheOwnerFile).Trim().ToLowerInvariant();
+            return owner == Session!.Email.Trim().ToLowerInvariant();
+        }
+        catch { return false; }
+    }
+
+    public void ClearLocalCache()
+    {
+        try { _storage.SaveProfiles(new List<BrowserProfile>()); } catch { }
+        try { _storage.SaveProxies(new List<ProxyConfig>()); } catch { }
+        try { if (File.Exists(CacheOwnerFile)) File.Delete(CacheOwnerFile); } catch { }
+    }
+
+    private void MarkLocalCacheOwner()
+    {
+        if (!IsAuthenticated) return;
+        try
+        {
+            _storage.EnsureDirectories();
+            File.WriteAllText(CacheOwnerFile, Session!.Email.Trim().ToLowerInvariant());
+        }
+        catch { }
+    }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -835,23 +866,27 @@ public sealed class CloudSyncService
     {
         EnsureAuth();
 
-        // 1. Push any locally edited/unsynced profiles FIRST so local changes are NEVER lost on Sync Now
-        var localProfilesBefore = _storage.LoadProfiles();
+        var sameOwner = IsLocalCacheOwnedByCurrentUser();
+        var localProfilesBefore = sameOwner ? _storage.LoadProfiles() : new List<BrowserProfile>();
         var dirtyLocalProfiles = new Dictionary<string, BrowserProfile>(StringComparer.Ordinal);
-        foreach (var lp in localProfilesBefore.Where(p => p.PendingSync))
+
+        // 1. ONLY push locally edited/unsynced profiles if local cache belongs to THIS exact logged-in user!
+        if (sameOwner)
         {
-            try
+            foreach (var lp in localProfilesBefore.Where(p => p.PendingSync))
             {
-                await PushProfileAsync(lp);
-                lp.PendingSync = false;
+                try
+                {
+                    await PushProfileAsync(lp);
+                    lp.PendingSync = false;
+                }
+                catch
+                {
+                    dirtyLocalProfiles[lp.Id] = lp;
+                }
             }
-            catch
-            {
-                // Still dirty — protect this local version from being overwritten by server
-                dirtyLocalProfiles[lp.Id] = lp;
-            }
+            _storage.SaveProfiles(localProfilesBefore);
         }
-        _storage.SaveProfiles(localProfilesBefore);
 
         var pRes = await GetAsync(ApiBaseUrl, "/api/profiles", Session!.Token);
         using var pDoc = JsonDocument.Parse(pRes);
@@ -869,27 +904,39 @@ public sealed class CloudSyncService
         foreach (var rx in remoteProxies)
             DecryptWireGuardInto(rx);
 
-        // 2. Preserve any locally created profiles OR still-dirty local edits
-        var remoteProfileIds = new HashSet<string>(remoteProfiles.Select(p => p.Id));
-        var localOnlyProfiles = localProfilesBefore.Where(p => !remoteProfileIds.Contains(p.Id)).ToList();
-        var mergedRemote = remoteProfiles
-            .Select(rp => dirtyLocalProfiles.TryGetValue(rp.Id, out var dirtyLocal) ? dirtyLocal : rp)
-            .ToList();
-        var profiles = new List<BrowserProfile>(localOnlyProfiles);
-        profiles.AddRange(mergedRemote);
+        List<BrowserProfile> profiles;
+        List<ProxyConfig> proxies;
 
-        var remoteProxyIds = new HashSet<string>(remoteProxies.Select(p => p.Id));
-        var localOnlyProxies = _storage.LoadProxies().Where(p => !remoteProxyIds.Contains(p.Id)).ToList();
-        // Auto-push any local-only proxies to the cloud (WireGuard .conf encrypted with AES-256-GCM)
-        foreach (var lpx in localOnlyProxies)
+        if (sameOwner)
         {
-            try { await PushProxyAsync(lpx); } catch { }
+            // Preserve local-only drafts & dirty edits for the SAME user only
+            var remoteProfileIds = new HashSet<string>(remoteProfiles.Select(p => p.Id));
+            var localOnlyProfiles = localProfilesBefore.Where(p => !remoteProfileIds.Contains(p.Id)).ToList();
+            var mergedRemote = remoteProfiles
+                .Select(rp => dirtyLocalProfiles.TryGetValue(rp.Id, out var dirtyLocal) ? dirtyLocal : rp)
+                .ToList();
+            profiles = new List<BrowserProfile>(localOnlyProfiles);
+            profiles.AddRange(mergedRemote);
+
+            var remoteProxyIds = new HashSet<string>(remoteProxies.Select(p => p.Id));
+            var localOnlyProxies = _storage.LoadProxies().Where(p => !remoteProxyIds.Contains(p.Id) && p.IsOwner).ToList();
+            foreach (var lpx in localOnlyProxies)
+            {
+                try { await PushProxyAsync(lpx); } catch { }
+            }
+            proxies = new List<ProxyConfig>(localOnlyProxies);
+            proxies.AddRange(remoteProxies);
         }
-        var proxies = new List<ProxyConfig>(localOnlyProxies);
-        proxies.AddRange(remoteProxies);
+        else
+        {
+            // DIFFERENT user (or first login on this PC): NEVER leak or merge previous user's local cache!
+            profiles = remoteProfiles;
+            proxies = remoteProxies;
+        }
 
         _storage.SaveProfiles(profiles);
         _storage.SaveProxies(proxies);
+        MarkLocalCacheOwner();
 
         int cookiesSynced = 0;
         foreach (var profile in remoteProfiles)
@@ -899,10 +946,7 @@ public sealed class CloudSyncService
                 var c = await DownloadAndQueueCookiesAsync(profile.Id);
                 cookiesSynced += c;
             }
-            catch
-            {
-                // Skip if decryption key changed or cookie blob missing
-            }
+            catch { }
         }
 
         return (profiles, proxies, cookiesSynced);
