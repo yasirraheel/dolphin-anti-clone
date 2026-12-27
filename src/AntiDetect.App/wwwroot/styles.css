@@ -2948,3 +2948,10 @@ body.app-booting .app-shell {
   visibility: hidden !important;
   opacity: 0 !important;
 }
+
+body.role-user .header-net-pill {
+  display: none !important;
+}
+body.role-user .global-topbar-actions {
+  justify-content: flex-end !important;
+}
