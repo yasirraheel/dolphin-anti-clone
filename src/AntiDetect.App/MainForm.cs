@@ -42,7 +42,8 @@ public sealed class MainForm : Form
         _cdpInjector = cdpInjector;
         _cloudSync = cloudSync;
         _appProxyBridge = new WireGuardBridgeService(_storage);
-        ApplyAppProxy(_storage.LoadSettings());
+        if (_cloudSync.IsAuthenticated)
+            ApplyAppProxy(_storage.LoadSettings());
 
         _updateService.ProgressChanged += (layer, percent, status) =>
         {
@@ -1173,8 +1174,11 @@ public sealed class MainForm : Form
             case "cloudLogout":
             {
                 _launcher.StopAll();
+                _appProxyBridge.StopAll();
+                _cloudSync.ConfigureAppProxy(null);
+                _appProxyStatus = "Direct (no proxy)";
                 await _cloudSync.LogoutAsync();
-                return new { auth = _cloudSync.GetPublicStatus() };
+                return new { auth = _cloudSync.GetPublicStatus(), appProxyStatus = _appProxyStatus };
             }
 
             case "cloudSyncPull":
