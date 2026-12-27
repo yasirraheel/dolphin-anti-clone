@@ -2942,3 +2942,9 @@ textarea:focus,
   font-size: 14px !important;
   font-weight: 700 !important;
 }
+
+/* Prevent dashboard flash before auth state loads */
+body.app-booting .app-shell {
+  visibility: hidden !important;
+  opacity: 0 !important;
+}

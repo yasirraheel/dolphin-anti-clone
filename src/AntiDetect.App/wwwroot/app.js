@@ -676,6 +676,7 @@
   }
 
   function applyGates() {
+    document.body.classList.remove("app-booting");
     const loggedIn = !!(state.cloudAuth && state.cloudAuth.authenticated);
     const isAdmin = loggedIn && state.cloudAuth.role === "admin";
     document.body.classList.toggle("role-user", !isAdmin);
