@@ -58,7 +58,7 @@ public sealed class AuthSession
 /// </summary>
 public sealed class CloudSyncService
 {
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(25) };
+    private HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(25) };
     private readonly StorageService _storage;
     private readonly BrandService _brand;
     private readonly CookieService _cookies;
@@ -78,6 +78,36 @@ public sealed class CloudSyncService
         _brand = brand;
         _cookies = cookies;
         Session = LoadSession();
+    }
+
+    public string ActiveAppProxy { get; private set; } = "";
+
+    public void ConfigureAppProxy(string? proxyUrl, string? username = null, string? password = null)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+        };
+        if (!string.IsNullOrWhiteSpace(proxyUrl))
+        {
+            var webProxy = new System.Net.WebProxy(proxyUrl.Trim());
+            if (!string.IsNullOrWhiteSpace(username))
+            {
+                webProxy.Credentials = new System.Net.NetworkCredential(username, password ?? "");
+            }
+            handler.Proxy = webProxy;
+            handler.UseProxy = true;
+            ActiveAppProxy = proxyUrl.Trim();
+        }
+        else
+        {
+            handler.UseProxy = false;
+            ActiveAppProxy = "";
+        }
+        var next = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(25) };
+        var prev = _http;
+        _http = next;
+        try { prev.Dispose(); } catch { }
     }
 
     public string ApiBaseUrl =>

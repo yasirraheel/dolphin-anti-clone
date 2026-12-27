@@ -607,6 +607,22 @@
     $("sAllowedUrls").value = Array.isArray(s.allowedUrls) ? s.allowedUrls.join("\n") : "";
     $("sBlockedUrls").value = Array.isArray(s.blockedUrls) ? s.blockedUrls.join("\n") : "";
     $("storageRootText").textContent = state.storageRoot || "";
+    const apSel = $("sAppProxyId");
+    if (apSel) {
+      apSel.innerHTML = `<option value="">Direct (No Proxy — Normal Internet)</option>` +
+        (state.proxies || []).map((px) => {
+          const isWg = String(px.protocol || "").toLowerCase() === "wireguard";
+          const label = isWg
+            ? `${px.name || getCountryFullName(px.country) || "WireGuard"} (Surfshark WireGuard)`
+            : `${px.name || px.host} (${(px.protocol || "http").toUpperCase()}://${px.host}:${px.port})`;
+          return `<option value="${escapeHtml(px.id)}">${escapeHtml(label)}</option>`;
+        }).join("");
+      apSel.value = s.appProxyId || "";
+      apSel.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    if ($("appProxyStatusText")) {
+      $("appProxyStatusText").textContent = state.appProxyStatus || "Direct (no proxy)";
+    }
     renderPolicyStatus();
   }
 
@@ -2184,24 +2200,30 @@
     const res = await callHost("browseEngine");
     if (res && res.path) $("sEnginePath").value = res.path;
   });
-  $("btnSaveSettings").addEventListener("click", async () => {
+  $("btnSaveSettings").addEventListener("click", async (e) => {
     const s = {
+      ...state.settings,
       enginePath: $("sEnginePath").value.trim(),
       defaultStartUrl: $("sDefaultStartUrl").value.trim(),
       defaultTimezone: $("sDefaultTimezone").value.trim(),
       defaultLanguage: $("sDefaultLanguage").value.trim(),
       enableCdpPort: $("sEnableCdp").checked,
       manifestUrl: $("sManifestUrl").value.trim(),
-      autoCheckUpdates: $("sAutoCheckUpdates").checked
+      autoCheckUpdates: $("sAutoCheckUpdates").checked,
+      appProxyId: $("sAppProxyId") ? ($("sAppProxyId").value || null) : null
     };
-    try {
-      const res = await callHost("saveSettings", s);
-      state.settings = res.settings;
-      state.engineAvailable = res.engineAvailable;
-      state.resolvedEnginePath = res.resolvedEnginePath;
-      renderEngineStatus();
-      toast("Settings saved", "success");
-    } catch (err) { toast(err.message, "error"); }
+    await withBtnSpinner(e.currentTarget, "Saving...", async () => {
+      try {
+        const res = await callHost("saveSettings", s);
+        state.settings = res.settings;
+        state.engineAvailable = res.engineAvailable;
+        state.resolvedEnginePath = res.resolvedEnginePath;
+        state.appProxyStatus = res.appProxyStatus || "Direct (no proxy)";
+        if ($("appProxyStatusText")) $("appProxyStatusText").textContent = state.appProxyStatus;
+        renderEngineStatus();
+        toast(`Settings saved — ${state.appProxyStatus}`, "success");
+      } catch (err) { toast(err.message, "error"); }
+    });
   });
   $("btnSaveFlowCost")?.addEventListener("click", async () => {
     const cost = Math.max(0, Number($("sFlowVideoCost").value || 0));
@@ -2348,6 +2370,7 @@
       state.storageRoot = data.storageRoot || "";
       state.brandFilePath = data.brandFilePath || "";
       state.policyStatus = data.policyStatus || {};
+      state.appProxyStatus = data.appProxyStatus || "Direct (no proxy)";
       state.cloudAuth = data.cloudAuth || { authenticated: false };
 
       applyBrandTheme();

@@ -18,7 +18,9 @@ public sealed class MainForm : Form
     private readonly CookieService _cookieService;
     private readonly CdpInjectorService _cdpInjector;
     private readonly CloudSyncService _cloudSync;
+    private readonly WireGuardBridgeService _appProxyBridge;
     private readonly WebView2 _webView;
+    private string _appProxyStatus = "Direct (no proxy)";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -39,6 +41,8 @@ public sealed class MainForm : Form
         _cookieService = cookieService;
         _cdpInjector = cdpInjector;
         _cloudSync = cloudSync;
+        _appProxyBridge = new WireGuardBridgeService(_storage);
+        ApplyAppProxy(_storage.LoadSettings());
 
         _updateService.ProgressChanged += (layer, percent, status) =>
         {
@@ -88,7 +92,62 @@ public sealed class MainForm : Form
         };
 
         Load += async (_, _) => await InitializeWebViewAsync();
-        FormClosing += (_, _) => _launcher.StopAll();
+        FormClosing += (_, _) =>
+        {
+            _launcher.StopAll();
+            _appProxyBridge.StopAll();
+        };
+    }
+
+    private string ApplyAppProxy(AppSettings settings)
+    {
+        try
+        {
+            _appProxyBridge.StopBridge("app-proxy");
+        }
+        catch { }
+
+        if (string.IsNullOrWhiteSpace(settings.AppProxyId))
+        {
+            _cloudSync.ConfigureAppProxy(null);
+            _appProxyStatus = "Direct (no proxy)";
+            return _appProxyStatus;
+        }
+
+        var px = _storage.LoadProxies().FirstOrDefault(p => p.Id == settings.AppProxyId);
+        if (px == null)
+        {
+            _cloudSync.ConfigureAppProxy(null);
+            _appProxyStatus = "Selected proxy not found — using Direct";
+            return _appProxyStatus;
+        }
+
+        var proto = (px.Protocol ?? "http").ToLowerInvariant();
+        if (proto == "wireguard")
+        {
+            if (string.IsNullOrWhiteSpace(px.WireGuardConfig))
+            {
+                _cloudSync.ConfigureAppProxy(null);
+                _appProxyStatus = $"{px.Name}: missing .conf — using Direct";
+                return _appProxyStatus;
+            }
+            var (ok, socksUrl, err) = _appProxyBridge.StartBridge("app-proxy", px.WireGuardConfig);
+            if (!ok)
+            {
+                _cloudSync.ConfigureAppProxy(null);
+                _appProxyStatus = $"App VPN failed: {err}";
+                return _appProxyStatus;
+            }
+            _cloudSync.ConfigureAppProxy(socksUrl);
+            _appProxyStatus = $"Routing ProfileVault via {px.Name} (WireGuard)";
+            return _appProxyStatus;
+        }
+
+        var scheme = proto == "socks5" ? "socks5" : (proto == "https" ? "https" : "http");
+        var proxyUrl = $"{scheme}://{px.Host.Trim()}:{px.Port}";
+        _cloudSync.ConfigureAppProxy(proxyUrl, px.Username, px.Password);
+        _appProxyStatus = $"Routing ProfileVault via {px.Name} ({scheme.ToUpperInvariant()})";
+        return _appProxyStatus;
     }
 
     private void ApplyDarkTitleBar()
@@ -608,11 +667,13 @@ public sealed class MainForm : Form
                 var incoming = payload.Deserialize<AppSettings>(JsonOptions)
                                ?? throw new InvalidOperationException("Invalid settings payload.");
                 _storage.SaveSettings(incoming);
+                var proxyStatus = ApplyAppProxy(incoming);
                 return new
                 {
                     settings = incoming,
                     engineAvailable = _launcher.IsEngineAvailable(incoming),
-                    resolvedEnginePath = _launcher.ResolveEnginePath(incoming)
+                    resolvedEnginePath = _launcher.ResolveEnginePath(incoming),
+                    appProxyStatus = proxyStatus
                 };
             }
 
@@ -1202,6 +1263,7 @@ public sealed class MainForm : Form
             policyStatus = _policyService.GetStatus(),
             engineVersion = _updateService.GetLocalEngineVersion(),
             rulesVersion = _updateService.GetLocalRulesVersion(),
+            appProxyStatus = _appProxyStatus,
             cloudAuth = _cloudSync.GetPublicStatus()
         };
     }

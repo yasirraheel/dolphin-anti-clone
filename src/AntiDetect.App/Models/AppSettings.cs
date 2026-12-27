@@ -36,4 +36,8 @@ public sealed class AppSettings
 
     [JsonPropertyName("allowedUrls")]
     public List<string> AllowedUrls { get; set; } = new();
+
+    // Optional proxy/WireGuard tunnel used ONLY for ProfileVault's own API/sync traffic (never touches Windows VPN/proxy)
+    [JsonPropertyName("appProxyId")]
+    public string? AppProxyId { get; set; }
 }
