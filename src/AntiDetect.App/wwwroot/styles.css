@@ -2934,3 +2934,11 @@ textarea:focus,
 .settings-root-box {
   border-radius: 10px !important;
 }
+
+.gate-submit {
+  width: 100% !important;
+  height: 44px !important;
+  border-radius: 10px !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+}
