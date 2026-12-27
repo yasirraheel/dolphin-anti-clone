@@ -953,9 +953,13 @@
             <div><strong>Users on Plan:</strong> ${p.usersCount || 0}</div>
           </div>
           <div class="plan-card-actions">
-            ${!p.isDefaultSignup ? `<button class="btn btn-sm btn-primary" data-plan-default="${p.id}">Set Default</button>` : ''}
-            <button class="btn btn-sm btn-outline" data-plan-edit="${p.id}">Edit</button>
-            ${!p.isDefaultSignup ? `<button class="btn btn-sm btn-danger" data-plan-del="${p.id}">Delete</button>` : ''}
+            ${!p.isDefaultSignup ? `<button class="btn btn-sm btn-primary plan-default-btn" data-plan-default="${p.id}">Set Default</button>` : '<span class="muted" style="font-size:12px;margin-right:auto;">Active default</span>'}
+            <button class="btn btn-sm btn-outline plan-icon-btn" data-plan-edit="${p.id}" title="Edit plan" aria-label="Edit plan">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+            ${!p.isDefaultSignup ? `<button class="btn btn-sm btn-danger plan-icon-btn" data-plan-del="${p.id}" title="Delete plan" aria-label="Delete plan">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+            </button>` : ''}
           </div>
         </div>
       `).join("");
