@@ -78,6 +78,12 @@ function send_smtp_mail(string $toEmail, string $subject, string $htmlBody, ?arr
     $host = trim((string)($cfg['host'] ?? ''));
     $port = max(1, (int)($cfg['port'] ?? 587));
     $enc = strtolower((string)($cfg['encryption'] ?? 'tls'));
+    // Auto-match standard SMTP ports so mismatched UI selection never causes empty banner
+    if ($port === 465 && $enc !== 'ssl') {
+        $enc = 'ssl';
+    } elseif ($port === 587 && $enc === 'ssl') {
+        $enc = 'tls';
+    }
     $user = trim((string)($cfg['username'] ?? ''));
     $pass = (string)($cfg['password'] ?? '');
     $fromEmail = trim((string)($cfg['fromEmail'] ?? $user));

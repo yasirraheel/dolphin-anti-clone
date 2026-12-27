@@ -1221,6 +1221,12 @@
     }
   }
 
+  $("smtpEnc")?.addEventListener("change", () => {
+    const enc = $("smtpEnc").value;
+    if (enc === "ssl" && $("smtpPort").value === "587") $("smtpPort").value = "465";
+    else if (enc === "tls" && $("smtpPort").value === "465") $("smtpPort").value = "587";
+  });
+
   $("btnSaveSmtp")?.addEventListener("click", async (e) => {
     await withBtnSpinner(e.currentTarget, "Saving...", async () => {
       try {
