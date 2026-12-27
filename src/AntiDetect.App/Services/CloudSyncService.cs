@@ -430,6 +430,19 @@ public sealed class CloudSyncService
                 var ip = r.TryGetProperty("query", out var ipEl) ? ipEl.GetString() ?? "" : "";
                 var country = r.TryGetProperty("country", out var cEl) ? cEl.GetString() ?? "" : "";
                 var mode = string.IsNullOrWhiteSpace(ActiveAppProxy) ? "Direct" : "Proxy";
+                // Verify HTTPS to our actual vault API works over this proxy too
+                try
+                {
+                    using var apiCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    using var apiResp = await _http.GetAsync($"{ApiBaseUrl}/api/health", apiCts.Token);
+                    if (!apiResp.IsSuccessStatusCode)
+                        return (false, $"{ip} · {country}", $"IP OK ({country}), but Vault API returned HTTP {(int)apiResp.StatusCode}");
+                }
+                catch (Exception apiEx)
+                {
+                    var detail = apiEx.InnerException?.Message ?? apiEx.Message;
+                    return (false, $"{ip} · {country}", $"IP OK ({country}), but Vault HTTPS failed: {detail}");
+                }
                 return (true, $"{ip} · {country}", $"Connected ({mode}): {ip} · {country}");
             }
             var errMsg = r.TryGetProperty("message", out var mEl) ? mEl.GetString() ?? "IP lookup failed" : "IP lookup failed";
@@ -437,7 +450,7 @@ public sealed class CloudSyncService
         }
         catch (Exception ex)
         {
-            return (false, "", ex.Message);
+            return (false, "", ex.InnerException?.Message ?? ex.Message);
         }
     }
 
@@ -982,12 +995,34 @@ public sealed class CloudSyncService
         return u;
     }
 
+    private async Task<HttpResponseMessage> SendSafeAsync(HttpRequestMessage req)
+    {
+        try
+        {
+            return await _http.SendAsync(req);
+        }
+        catch (HttpRequestException ex)
+        {
+            var inner = ex.InnerException?.Message;
+            var msg = string.IsNullOrWhiteSpace(inner) ? ex.Message : $"{ex.Message} ({inner})";
+            if (!string.IsNullOrWhiteSpace(ActiveAppProxy) &&
+                (msg.Contains("SSL", StringComparison.OrdinalIgnoreCase) ||
+                 msg.Contains("EOF", StringComparison.OrdinalIgnoreCase) ||
+                 msg.Contains("reset", StringComparison.OrdinalIgnoreCase) ||
+                 msg.Contains("forcibly closed", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException($"App Proxy SSL/Connection failed — try Direct or another country in Settings. Detail: {msg}", ex);
+            }
+            throw new InvalidOperationException(msg, ex);
+        }
+    }
+
     private async Task<string> GetAsync(string baseUrl, string path, string? token = null)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, baseUrl + path);
         if (!string.IsNullOrWhiteSpace(token))
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        using var resp = await _http.SendAsync(req);
+        using var resp = await SendSafeAsync(req);
         var body = await resp.Content.ReadAsStringAsync();
         if (!resp.IsSuccessStatusCode) throw new InvalidOperationException(ExtractError(body, resp.StatusCode));
         return body;
@@ -1001,7 +1036,7 @@ public sealed class CloudSyncService
         };
         if (!string.IsNullOrWhiteSpace(token))
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        using var resp = await _http.SendAsync(req);
+        using var resp = await SendSafeAsync(req);
         var body = await resp.Content.ReadAsStringAsync();
         if (!resp.IsSuccessStatusCode) throw new InvalidOperationException(ExtractError(body, resp.StatusCode));
         return body;
@@ -1012,7 +1047,7 @@ public sealed class CloudSyncService
         using var req = new HttpRequestMessage(HttpMethod.Delete, baseUrl + path);
         if (!string.IsNullOrWhiteSpace(token))
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        using var resp = await _http.SendAsync(req);
+        using var resp = await SendSafeAsync(req);
         var body = await resp.Content.ReadAsStringAsync();
         if (!resp.IsSuccessStatusCode) throw new InvalidOperationException(ExtractError(body, resp.StatusCode));
     }
