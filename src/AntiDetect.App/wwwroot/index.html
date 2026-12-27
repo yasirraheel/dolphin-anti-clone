@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ProfileVault</title>
-  <link rel="stylesheet" href="styles.css?v=1.0.47" />
+  <link rel="stylesheet" href="styles.css?v=1.0.48" />
 </head>
 <body>
   <!-- MANDATORY FULL-SCREEN GATE 1: FIRST-RUN ENGINE SETUP -->
@@ -27,36 +27,73 @@
     </div>
   </div>
 
-  <!-- MANDATORY FULL-SCREEN GATE 2: SIGN IN ONLY (NO SIGN UP) -->
+  <!-- MANDATORY FULL-SCREEN GATE 2: SIGN IN / SIGN UP (WITH EMAIL OTP) -->
   <div class="gate-overlay" id="loginGate" style="display:none">
     <div class="gate-card">
       <div class="gate-brand">
         <div class="brand-logo" id="gateLogo2"></div>
         <div>
           <h2 id="gateTitle2">ProfileVault</h2>
-          <div class="gate-subtitle">Encrypted Personal Client Vault</div>
+          <div class="gate-subtitle">Encrypted Browser Profile Vault</div>
         </div>
       </div>
-      <div class="gate-section-label">Sign In</div>
-      <label class="gate-label">
-        <span class="gate-label-text">Email <span class="req">*</span></span>
-        <input type="text" id="gateEmail" placeholder="owner@profilevault.com" autocomplete="username" />
-      </label>
-      <label class="gate-label">
-        <span class="gate-label-text">Password <span class="req">*</span></span>
-        <input type="password" id="gatePassword" placeholder="Enter your password" autocomplete="current-password" />
-      </label>
-      <div id="gate2faBox" style="display:none;">
-        <label class="gate-label">6-Digit Authenticator Code (2FA)
-          <input type="text" id="gate2faCode" placeholder="123456" maxlength="6" />
-        </label>
+      <div class="gate-tabs">
+        <button type="button" class="gate-tab active" id="tabGateSignIn">Sign In</button>
+        <button type="button" class="gate-tab" id="tabGateSignUp">Create Account</button>
       </div>
-      <div class="gate-error" id="gateError"></div>
-      <button class="btn btn-primary gate-submit" id="btnGateLogin">Unlock Vault</button>
-      <button class="btn btn-primary gate-submit" style="display:none;" id="btnGateVerify2fa">Verify 2FA &amp; Unlock</button>
+
+      <!-- SIGN IN FORM -->
+      <div id="gateSignInForm">
+        <label class="gate-label">
+          <span class="gate-label-text">Email <span class="req">*</span></span>
+          <input type="text" id="gateEmail" placeholder="you@example.com" autocomplete="username" />
+        </label>
+        <label class="gate-label">
+          <span class="gate-label-text">Password <span class="req">*</span></span>
+          <input type="password" id="gatePassword" placeholder="Enter your password" autocomplete="current-password" />
+        </label>
+        <div id="gate2faBox" style="display:none;">
+          <label class="gate-label">6-Digit Authenticator Code (2FA)
+            <input type="text" id="gate2faCode" placeholder="123456" maxlength="6" />
+          </label>
+        </div>
+        <div class="gate-error" id="gateError"></div>
+        <button class="btn btn-primary gate-submit" id="btnGateLogin">Unlock Vault</button>
+        <button class="btn btn-primary gate-submit" style="display:none;" id="btnGateVerify2fa">Verify 2FA &amp; Unlock</button>
+      </div>
+
+      <!-- SIGN UP FORM (2-STEP EMAIL OTP) -->
+      <div id="gateSignUpForm" style="display:none;">
+        <div id="signupStep1">
+          <label class="gate-label">
+            <span class="gate-label-text">Full Name</span>
+            <input type="text" id="suName" placeholder="Your name" autocomplete="name" />
+          </label>
+          <label class="gate-label">
+            <span class="gate-label-text">Email <span class="req">*</span></span>
+            <input type="email" id="suEmail" placeholder="you@example.com" autocomplete="email" />
+          </label>
+          <label class="gate-label">
+            <span class="gate-label-text">Password <span class="req">*</span></span>
+            <input type="password" id="suPassword" placeholder="Minimum 6 characters" autocomplete="new-password" />
+          </label>
+        </div>
+        <div id="signupStep2" style="display:none;">
+          <div class="info-box" id="signupOtpNotice" style="margin-bottom:10px;font-size:12.5px;"></div>
+          <label class="gate-label">
+            <span class="gate-label-text">6-Digit Email OTP Code <span class="req">*</span></span>
+            <input type="text" id="suOtpCode" placeholder="123456" maxlength="6" style="text-align:center;font-size:20px;letter-spacing:6px;" />
+          </label>
+        </div>
+        <div class="gate-error" id="suError"></div>
+        <button class="btn btn-primary gate-submit" id="btnSignupRequest">Send Verification Code</button>
+        <button class="btn btn-primary gate-submit" style="display:none;" id="btnSignupVerify">Verify &amp; Create Account</button>
+        <button class="btn btn-ghost gate-submit" style="display:none;margin-top:6px;" id="btnSignupBack">Back</button>
+      </div>
+
       <div class="gate-foot">
         <span class="gate-foot-dot"></span>
-        <span>Encrypted Vault · Only encrypted data on the server</span>
+        <span>AES-256-GCM Encrypted · Isolated Per-User Vault</span>
       </div>
     </div>
   </div>
@@ -85,10 +122,18 @@
           <span>All Profiles</span>
           <span class="nav-count" id="navProfileCount">0</span>
         </button>
-        <button class="nav-item admin-only" data-view="proxies">
+        <button class="nav-item" data-view="proxies">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
           <span>Proxies</span>
           <span class="nav-count" id="navProxyCount">0</span>
+        </button>
+        <button class="nav-item admin-only" data-view="users">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Users</span>
+        </button>
+        <button class="nav-item admin-only" data-view="plans">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+          <span>Plans</span>
         </button>
         <button class="nav-item admin-only" data-view="bookmarks">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
@@ -323,6 +368,89 @@
         </div>
       </section>
 
+      <!-- VIEW: USERS (ADMIN ONLY) -->
+      <section class="view" id="view-users">
+        <header class="topbar">
+          <div class="topbar-left">
+            <h1>Users</h1>
+          </div>
+          <div class="topbar-right">
+            <button class="btn btn-outline" id="btnRefreshUsers">Refresh</button>
+          </div>
+        </header>
+        <div class="admin-panel-stack">
+          <div class="panel-card">
+            <h3>Create New User</h3>
+            <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end;">
+              <label>Display Name<input type="text" id="nuName" placeholder="Ali Khan" /></label>
+              <label>Email<input type="email" id="nuEmail" placeholder="friend@example.com" /></label>
+              <label>Password<input type="password" id="nuPass" placeholder="Min 6 chars" /></label>
+              <label>Plan
+                <select id="nuPlan" class="select-input full"></select>
+              </label>
+              <label>Max Profiles<input type="number" id="nuMaxProfiles" min="1" value="3" /></label>
+              <label class="checkbox-row" style="height:36px;">
+                <input type="checkbox" id="nuAllowShared" />
+                <span>Shared Proxies</span>
+              </label>
+              <button class="btn btn-primary" id="btnCreateUser">+ Create User</button>
+            </div>
+          </div>
+          <div class="proxies-card" style="overflow-x:auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Plan</th>
+                  <th>Profiles (Used / Limit)</th>
+                  <th>Shared Proxies</th>
+                  <th>Status</th>
+                  <th>Security</th>
+                  <th class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="usersTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: PLANS (ADMIN ONLY) -->
+      <section class="view" id="view-plans">
+        <header class="topbar">
+          <div class="topbar-left">
+            <h1>Plans</h1>
+          </div>
+          <div class="topbar-right">
+            <button class="btn btn-outline" id="btnRefreshPlans">Refresh</button>
+          </div>
+        </header>
+        <div class="admin-panel-stack">
+          <div class="panel-card">
+            <h3 id="planFormTitle">Add New Plan</h3>
+            <input type="hidden" id="plEditId" />
+            <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;">
+              <label>Plan Name<input type="text" id="plName" placeholder="e.g. Free, Starter, Pro" /></label>
+              <label>Max Profiles Allowed<input type="number" id="plMaxProfiles" min="1" value="3" /></label>
+              <label class="span-2">Short Description<input type="text" id="plDesc" placeholder="e.g. Default plan for new sign-ups" /></label>
+              <label class="checkbox-row" style="height:36px;">
+                <input type="checkbox" id="plAllowShared" />
+                <span>Can Use Shared Proxies</span>
+              </label>
+              <label class="checkbox-row" style="height:36px;">
+                <input type="checkbox" id="plIsDefault" />
+                <span>Auto-Assign on Sign Up</span>
+              </label>
+              <div class="btn-row" style="margin:0;">
+                <button class="btn btn-primary" id="btnSavePlan">Save Plan</button>
+                <button class="btn btn-ghost" id="btnCancelPlanEdit" style="display:none;">Cancel</button>
+              </div>
+            </div>
+          </div>
+          <div class="plans-grid" id="plansGrid"></div>
+        </div>
+      </section>
+
       <!-- VIEW: BOOKMARKS -->
       <section class="view" id="view-bookmarks">
         <header class="topbar"><h1>Shared Bookmarks</h1></header>
@@ -526,6 +654,37 @@
               <span class="muted" id="policyStatusText" style="align-self:center;"></span>
             </div>
           </div>
+          <div class="panel-card">
+            <h3>SMTP &amp; Email OTP Sign Up</h3>
+            <p class="muted">Configure your SMTP server to send 6-digit OTP verification codes when new users sign up.</p>
+            <div class="form-grid">
+              <label>SMTP Host<input type="text" id="smtpHost" placeholder="smtp.hostinger.com" /></label>
+              <label>Port<input type="number" id="smtpPort" value="465" /></label>
+              <label>Encryption
+                <select id="smtpEnc" class="select-input full">
+                  <option value="ssl">SSL (465)</option>
+                  <option value="tls">STARTTLS (587)</option>
+                  <option value="none">None</option>
+                </select>
+              </label>
+              <label>SMTP Username<input type="text" id="smtpUser" placeholder="noreply@yourdomain.com" /></label>
+              <label>SMTP Password<input type="password" id="smtpPass" placeholder="Leave blank to keep existing" autocomplete="new-password" /></label>
+              <label>From Email<input type="email" id="smtpFromEmail" placeholder="noreply@yourdomain.com" /></label>
+              <label>From Name<input type="text" id="smtpFromName" value="ProfileVault" /></label>
+            </div>
+            <label class="checkbox-row" style="margin-top:8px;">
+              <input type="checkbox" id="smtpSignupEnabled" checked />
+              <span>Allow public self-service Sign Up (Email OTP verified)</span>
+            </label>
+            <div class="form-grid" style="margin-top:8px;align-items:end;">
+              <label>Send Test Email To<input type="email" id="smtpTestEmail" placeholder="admin@yourdomain.com" /></label>
+              <div class="btn-row" style="margin:0;">
+                <button class="btn btn-sm btn-primary" id="btnSaveSmtp">Save SMTP</button>
+                <button class="btn btn-sm btn-outline" id="btnTestSmtp">Send Test Email</button>
+              </div>
+            </div>
+            <div class="muted" id="smtpStatusText" style="margin-top:8px;font-size:12px;"></div>
+          </div>
         </div>
       </section>
     </main>
@@ -696,6 +855,12 @@
             <textarea id="pxWgConfig" rows="6" spellcheck="false" placeholder="[Interface]&#10;PrivateKey = ...&#10;Address = 10.14.0.2/16&#10;DNS = 162.252.172.57&#10;&#10;[Peer]&#10;PublicKey = ...&#10;AllowedIPs = 0.0.0.0/0&#10;Endpoint = ...:51820"></textarea>
             <div class="muted" style="margin-top:6px;font-size:11.5px;">Only the profile using this tunnel goes through Surfshark. Your main PC internet stays untouched.</div>
           </div>
+          <div class="span-2 admin-only" style="margin-top:4px;">
+            <label class="checkbox-row" style="cursor:pointer;">
+              <input type="checkbox" id="pxIsShared" />
+              <span style="color:var(--accent);font-weight:600;text-transform:none;letter-spacing:0;font-size:13px;">Share this proxy with users whose plan allows Shared Proxies</span>
+            </label>
+          </div>
         </div>
       </div>
       <div class="drawer-footer">
@@ -725,6 +890,6 @@
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="app.js?v=1.0.47"></script>
+  <script src="app.js?v=1.0.48"></script>
 </body>
 </html>

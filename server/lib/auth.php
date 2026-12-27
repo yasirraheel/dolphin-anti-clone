@@ -50,7 +50,9 @@ function require_auth(): array
 
     $hash = hash('sha256', $token);
     $stmt = db()->prepare(
-        'SELECT u.id, u.email, u.display_name, u.totp_enabled, u.totp_secret, u.role, u.credits, u.generation_cost
+        'SELECT u.id, u.email, u.display_name, u.totp_enabled, u.totp_secret, u.role,
+                u.credits, u.generation_cost, u.plan, u.plan_id, u.max_profiles,
+                u.allow_shared_proxies, u.status, u.email_verified
          FROM vault_auth_sessions s
          JOIN vault_users u ON u.id = s.user_id
          WHERE s.token_hash = ? AND s.expires_at > NOW()
@@ -62,17 +64,27 @@ function require_auth(): array
     if (!$user) {
         json_response(['error' => 'Unauthorized: session expired or invalid.'], 401);
     }
+    if (($user['status'] ?? 'active') !== 'active') {
+        json_response(['error' => 'Your account has been suspended. Contact the administrator.'], 403);
+    }
     return $user;
 }
 
 function format_user(array $u): array
 {
+    $role = $u['role'] ?? 'user';
     return [
         'id' => (int)$u['id'],
         'email' => $u['email'],
         'displayName' => $u['display_name'] ?? '',
         'totpEnabled' => (bool)$u['totp_enabled'],
-        'role' => $u['role'] ?? 'user',
+        'role' => $role,
+        'plan' => (string)($u['plan'] ?? ($role === 'admin' ? 'Admin' : 'Free')),
+        'planId' => isset($u['plan_id']) && $u['plan_id'] !== null ? (int)$u['plan_id'] : null,
+        'maxProfiles' => $role === 'admin' ? -1 : (isset($u['max_profiles']) ? (int)$u['max_profiles'] : 3),
+        'allowSharedProxies' => $role === 'admin' ? true : (bool)($u['allow_shared_proxies'] ?? false),
+        'status' => (string)($u['status'] ?? 'active'),
+        'emailVerified' => isset($u['email_verified']) ? (bool)$u['email_verified'] : true,
         'credits' => isset($u['credits']) ? (int)$u['credits'] : 100,
         'generationCost' => isset($u['generation_cost']) ? (int)$u['generation_cost'] : 10,
     ];

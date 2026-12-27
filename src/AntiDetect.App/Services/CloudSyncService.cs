@@ -28,6 +28,24 @@ public sealed class AuthSession
     [JsonPropertyName("role")]
     public string Role { get; set; } = "user";
 
+    [JsonPropertyName("plan")]
+    public string Plan { get; set; } = "Free";
+
+    [JsonPropertyName("planId")]
+    public int? PlanId { get; set; }
+
+    [JsonPropertyName("maxProfiles")]
+    public int MaxProfiles { get; set; } = 3;
+
+    [JsonPropertyName("allowSharedProxies")]
+    public bool AllowSharedProxies { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "active";
+
+    [JsonPropertyName("emailVerified")]
+    public bool EmailVerified { get; set; } = true;
+
     [JsonPropertyName("encKeyB64")]
     public string EncKeyB64 { get; set; } = "";
 }
@@ -75,7 +93,13 @@ public sealed class CloudSyncService
         email = Session?.Email ?? "",
         displayName = Session?.DisplayName ?? "",
         totpEnabled = Session?.TotpEnabled ?? false,
-        role = Session?.Role ?? "user"
+        role = Session?.Role ?? "user",
+        plan = Session?.Plan ?? "Free",
+        planId = Session?.PlanId,
+        maxProfiles = Session?.MaxProfiles ?? 3,
+        allowSharedProxies = Session?.AllowSharedProxies ?? false,
+        status = Session?.Status ?? "active",
+        emailVerified = Session?.EmailVerified ?? true
     };
 
     public bool IsAdmin => string.Equals(Session?.Role, "admin", StringComparison.OrdinalIgnoreCase);
@@ -116,6 +140,167 @@ public sealed class CloudSyncService
         }, Session!.Token);
         _storage.SaveSettings(settings);
         return JsonDocument.Parse(res).RootElement.Clone();
+    }
+
+    public async Task<object> RefreshMeAsync()
+    {
+        EnsureAuth();
+        var res = await GetAsync(ApiBaseUrl, "/api/me", Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        var u = doc.RootElement.GetProperty("user");
+        ApplyUserJsonToSession(Session, u);
+        SaveSession(Session);
+        return GetPublicStatus();
+    }
+
+    public async Task<string> SignupRequestAsync(string email, string password, string displayName, string? apiUrl = null)
+    {
+        var baseUrl = CleanUrl(apiUrl ?? ApiBaseUrl);
+        var res = await PostAsync(baseUrl, "/api/signup/request", new
+        {
+            email,
+            password,
+            displayName
+        });
+        using var doc = JsonDocument.Parse(res);
+        return doc.RootElement.TryGetProperty("message", out var m)
+            ? m.GetString() ?? "Verification code sent."
+            : "Verification code sent.";
+    }
+
+    public async Task<object> SignupVerifyAsync(string email, string password, string code, string? apiUrl = null)
+    {
+        var baseUrl = CleanUrl(apiUrl ?? ApiBaseUrl);
+        var res = await PostAsync(baseUrl, "/api/signup/verify", new
+        {
+            email,
+            code,
+            deviceName = Environment.MachineName
+        });
+        using var doc = JsonDocument.Parse(res);
+        var token = doc.RootElement.GetProperty("token").GetString() ?? "";
+        var u = doc.RootElement.GetProperty("user");
+        SaveSessionFromLogin(baseUrl, token, email, password, u);
+        return new { auth = GetPublicStatus() };
+    }
+
+    public async Task<JsonElement> AdminListPlansAsync()
+    {
+        EnsureAuth();
+        var res = await GetAsync(ApiBaseUrl, "/api/admin/plans", Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        return doc.RootElement.GetProperty("plans").Clone();
+    }
+
+    public async Task<JsonElement> AdminCreatePlanAsync(string name, string description, int maxProfiles, bool allowSharedProxies, bool isDefaultSignup)
+    {
+        EnsureAuth();
+        var res = await PostAsync(ApiBaseUrl, "/api/admin/plans", new
+        {
+            name,
+            description,
+            maxProfiles,
+            allowSharedProxies,
+            isDefaultSignup
+        }, Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        return doc.RootElement.GetProperty("plan").Clone();
+    }
+
+    public async Task AdminUpdatePlanAsync(int planId, string name, string description, int maxProfiles, bool allowSharedProxies, bool isDefaultSignup)
+    {
+        EnsureAuth();
+        await PostAsync(ApiBaseUrl, $"/api/admin/plans/{planId}/update", new
+        {
+            name,
+            description,
+            maxProfiles,
+            allowSharedProxies,
+            isDefaultSignup
+        }, Session!.Token);
+    }
+
+    public async Task AdminSetDefaultPlanAsync(int planId)
+    {
+        EnsureAuth();
+        await PostAsync(ApiBaseUrl, $"/api/admin/plans/{planId}/set-default", new { }, Session!.Token);
+    }
+
+    public async Task AdminDeletePlanAsync(int planId)
+    {
+        EnsureAuth();
+        await DeleteAsync(ApiBaseUrl, $"/api/admin/plans/{planId}", Session!.Token);
+    }
+
+    public async Task<JsonElement> AdminGetSmtpAsync()
+    {
+        EnsureAuth();
+        var res = await GetAsync(ApiBaseUrl, "/api/admin/smtp", Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        return doc.RootElement.Clone();
+    }
+
+    public async Task AdminSaveSmtpAsync(string host, int port, string encryption, string username, string password, string fromEmail, string fromName, bool signupEnabled)
+    {
+        EnsureAuth();
+        await PostAsync(ApiBaseUrl, "/api/admin/smtp", new
+        {
+            host,
+            port,
+            encryption,
+            username,
+            password,
+            fromEmail,
+            fromName,
+            signupEnabled
+        }, Session!.Token);
+    }
+
+    public async Task<string> AdminTestSmtpAsync(string toEmail)
+    {
+        EnsureAuth();
+        var res = await PostAsync(ApiBaseUrl, "/api/admin/smtp/test", new { toEmail }, Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        return doc.RootElement.TryGetProperty("message", out var m)
+            ? m.GetString() ?? "Test email sent."
+            : "Test email sent.";
+    }
+
+    public async Task<JsonElement> AdminCreateUserV2Async(string email, string password, string displayName, string role, int? planId, string plan, int maxProfiles, bool allowSharedProxies)
+    {
+        EnsureAuth();
+        var res = await PostAsync(ApiBaseUrl, "/api/admin/users", new
+        {
+            email,
+            password,
+            displayName,
+            role,
+            planId,
+            plan,
+            maxProfiles,
+            allowSharedProxies
+        }, Session!.Token);
+        using var doc = JsonDocument.Parse(res);
+        return doc.RootElement.Clone();
+    }
+
+    public async Task AdminUpdateUserAsync(int userId, int? planId, string plan, int maxProfiles, bool allowSharedProxies, string status)
+    {
+        EnsureAuth();
+        await PostAsync(ApiBaseUrl, $"/api/admin/users/{userId}/update", new
+        {
+            planId,
+            plan,
+            maxProfiles,
+            allowSharedProxies,
+            status
+        }, Session!.Token);
+    }
+
+    public async Task AdminDeleteUserAsync(int userId)
+    {
+        EnsureAuth();
+        await DeleteAsync(ApiBaseUrl, $"/api/admin/users/{userId}", Session!.Token);
     }
 
     public async Task<JsonElement> AdminListUsersAsync()
@@ -503,7 +688,8 @@ public sealed class CloudSyncService
             password = proxy.Password,
             country = proxy.Country,
             changeIpUrl = proxy.ChangeIpUrl,
-            wireguardEncrypted = wgEnc
+            wireguardEncrypted = wgEnc,
+            isShared = proxy.IsShared
             // Plaintext wireGuardConfig (PrivateKey) is NEVER sent to server
         };
         await PostAsync(ApiBaseUrl, "/api/proxies/save", wire, Session!.Token);
@@ -655,6 +841,23 @@ public sealed class CloudSyncService
         return (profiles, proxies, cookiesSynced);
     }
 
+    private static void ApplyUserJsonToSession(AuthSession s, JsonElement user)
+    {
+        if (user.TryGetProperty("email", out var em)) s.Email = em.GetString() ?? s.Email;
+        if (user.TryGetProperty("displayName", out var dn)) s.DisplayName = dn.GetString() ?? "";
+        if (user.TryGetProperty("totpEnabled", out var te)) s.TotpEnabled = te.GetBoolean();
+        if (user.TryGetProperty("role", out var rl)) s.Role = rl.GetString() ?? "user";
+        if (user.TryGetProperty("plan", out var pl)) s.Plan = pl.GetString() ?? "Free";
+        if (user.TryGetProperty("planId", out var pid))
+            s.PlanId = pid.ValueKind == JsonValueKind.Number ? pid.GetInt32() : null;
+        if (user.TryGetProperty("maxProfiles", out var mp) && mp.ValueKind == JsonValueKind.Number)
+            s.MaxProfiles = mp.GetInt32();
+        if (user.TryGetProperty("allowSharedProxies", out var asp))
+            s.AllowSharedProxies = asp.GetBoolean();
+        if (user.TryGetProperty("status", out var st)) s.Status = st.GetString() ?? "active";
+        if (user.TryGetProperty("emailVerified", out var ev)) s.EmailVerified = ev.GetBoolean();
+    }
+
     private void SaveSessionFromLogin(string baseUrl, string token, string email, string password, JsonElement user)
     {
         var key = DeriveEncryptionKey(email.Trim().ToLowerInvariant(), password);
@@ -662,12 +865,10 @@ public sealed class CloudSyncService
         {
             ApiBaseUrl = baseUrl,
             Token = token,
-            Email = user.TryGetProperty("email", out var em) ? em.GetString() ?? email : email,
-            DisplayName = user.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "",
-            TotpEnabled = user.TryGetProperty("totpEnabled", out var te) && te.GetBoolean(),
-            Role = user.TryGetProperty("role", out var rl) ? rl.GetString() ?? "user" : "user",
+            Email = email,
             EncKeyB64 = Convert.ToBase64String(key)
         };
+        ApplyUserJsonToSession(Session, user);
         SaveSession(Session);
     }
 

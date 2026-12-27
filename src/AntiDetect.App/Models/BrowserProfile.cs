@@ -39,6 +39,12 @@ public sealed class ProxyConfig
     [JsonPropertyName("wireguardEncrypted")]
     public string WireGuardEncrypted { get; set; } = "";
 
+    [JsonPropertyName("isShared")]
+    public bool IsShared { get; set; }
+
+    [JsonPropertyName("isOwner")]
+    public bool IsOwner { get; set; } = true;
+
     public string ToServerArg()
     {
         if (string.Equals(Protocol, "wireguard", StringComparison.OrdinalIgnoreCase))

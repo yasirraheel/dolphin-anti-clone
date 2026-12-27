@@ -204,6 +204,15 @@ public sealed class MainForm : Form
                         _storage.SaveProfiles(profiles);
                         syncedToCloud = true;
                     }
+                    catch (Exception ex) when (ex.Message.Contains("limit reached", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("Forbidden", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("suspended", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (idx < 0)
+                        {
+                            profiles.RemoveAll(p => p.Id == incoming.Id);
+                            _storage.SaveProfiles(profiles);
+                        }
+                        throw;
+                    }
                     catch
                     {
                         // Leave PendingSync = true so PullAll / Sync Now pushes it later without overwriting
@@ -423,19 +432,19 @@ public sealed class MainForm : Form
             {
                 var id = payload.GetProperty("id").GetString() ?? "";
                 int syncedCookies = 0;
-                // Only Admin uploads Master Cookies to server; Users are Pull-Only to prevent accidental logout overwrite
-                if (_cloudSync.IsAuthenticated && _cloudSync.IsAdmin && _launcher.IsRunning(id))
+                // Sync encrypted cookies for this user's own profile to cloud
+                if (_cloudSync.IsAuthenticated && _launcher.IsRunning(id))
                 {
                     var profile = _storage.LoadProfiles().FirstOrDefault(p => p.Id == id);
                     if (profile != null && profile.DebugPort > 0)
                     {
-                        PostEvent("syncStatus", new { profileId = id, state = "syncing", message = $"Syncing \"{profile.Name}\" master cookies to server..." });
+                        PostEvent("syncStatus", new { profileId = id, state = "syncing", message = $"Syncing \"{profile.Name}\" cookies to cloud..." });
                         try
                         {
                             await _cloudSync.PushProfileAsync(profile);
                             var cookiesJson = await _cdpInjector.ExportCookiesAsync(profile.DebugPort);
                             syncedCookies = await _cloudSync.UploadCookiesEncryptedAsync(id, cookiesJson);
-                            PostEvent("syncStatus", new { profileId = id, state = "done", message = $"Synced {syncedCookies} master cookies for \"{profile.Name}\" to server!" });
+                            PostEvent("syncStatus", new { profileId = id, state = "done", message = $"Synced {syncedCookies} encrypted cookies for \"{profile.Name}\" to cloud!" });
                         }
                         catch (Exception ex)
                         {
@@ -702,14 +711,133 @@ public sealed class MainForm : Form
                 var password = payload.GetProperty("password").GetString() ?? "";
                 var displayName = payload.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "";
                 var role = payload.TryGetProperty("role", out var rEl) ? rEl.GetString() ?? "user" : "user";
-                var credits = payload.TryGetProperty("credits", out var crEl) ? crEl.GetInt32() : 100;
-                var genCost = payload.TryGetProperty("generationCost", out var gcEl) ? gcEl.GetInt32() : 10;
-                var assigned = payload.TryGetProperty("assignedProfileIds", out var apEl)
-                    ? apEl.Deserialize<List<string>>() ?? new List<string>()
-                    : new List<string>();
-                var created = await _cloudSync.AdminCreateUserAsync(email, password, displayName, role, assigned, credits, genCost);
+                int? planId = payload.TryGetProperty("planId", out var pidEl) && pidEl.ValueKind == JsonValueKind.Number ? pidEl.GetInt32() : null;
+                var plan = payload.TryGetProperty("plan", out var plEl) ? plEl.GetString() ?? "Free" : "Free";
+                var maxProfiles = payload.TryGetProperty("maxProfiles", out var mpEl) && mpEl.ValueKind == JsonValueKind.Number ? mpEl.GetInt32() : 3;
+                var allowShared = payload.TryGetProperty("allowSharedProxies", out var aspEl) && aspEl.ValueKind == JsonValueKind.True;
+                await _cloudSync.AdminCreateUserV2Async(email, password, displayName, role, planId, plan, maxProfiles, allowShared);
                 var users = await _cloudSync.AdminListUsersAsync();
-                return new { user = created, users };
+                return new { ok = true, users };
+            }
+
+            case "adminUpdateUser":
+            {
+                var userId = payload.GetProperty("userId").GetInt32();
+                int? planId = payload.TryGetProperty("planId", out var pidEl) && pidEl.ValueKind == JsonValueKind.Number ? pidEl.GetInt32() : null;
+                var plan = payload.TryGetProperty("plan", out var plEl) ? plEl.GetString() ?? "Free" : "Free";
+                var maxProfiles = payload.TryGetProperty("maxProfiles", out var mpEl) && mpEl.ValueKind == JsonValueKind.Number ? mpEl.GetInt32() : 3;
+                var allowShared = payload.TryGetProperty("allowSharedProxies", out var aspEl) && aspEl.ValueKind == JsonValueKind.True;
+                var status = payload.TryGetProperty("status", out var stEl) ? stEl.GetString() ?? "active" : "active";
+                await _cloudSync.AdminUpdateUserAsync(userId, planId, plan, maxProfiles, allowShared, status);
+                var users = await _cloudSync.AdminListUsersAsync();
+                return new { ok = true, users };
+            }
+
+            case "adminDeleteUser":
+            {
+                var userId = payload.GetProperty("userId").GetInt32();
+                await _cloudSync.AdminDeleteUserAsync(userId);
+                var users = await _cloudSync.AdminListUsersAsync();
+                return new { ok = true, users };
+            }
+
+            case "adminListPlans":
+            {
+                var plans = await _cloudSync.AdminListPlansAsync();
+                return new { plans };
+            }
+
+            case "adminCreatePlan":
+            {
+                var name = payload.GetProperty("name").GetString() ?? "";
+                var desc = payload.TryGetProperty("description", out var dEl) ? dEl.GetString() ?? "" : "";
+                var maxProfiles = payload.TryGetProperty("maxProfiles", out var mpEl) ? mpEl.GetInt32() : 3;
+                var allowShared = payload.TryGetProperty("allowSharedProxies", out var aspEl) && aspEl.ValueKind == JsonValueKind.True;
+                var isDefault = payload.TryGetProperty("isDefaultSignup", out var defEl) && defEl.ValueKind == JsonValueKind.True;
+                await _cloudSync.AdminCreatePlanAsync(name, desc, maxProfiles, allowShared, isDefault);
+                var plans = await _cloudSync.AdminListPlansAsync();
+                return new { ok = true, plans };
+            }
+
+            case "adminUpdatePlan":
+            {
+                var planId = payload.GetProperty("id").GetInt32();
+                var name = payload.GetProperty("name").GetString() ?? "";
+                var desc = payload.TryGetProperty("description", out var dEl) ? dEl.GetString() ?? "" : "";
+                var maxProfiles = payload.TryGetProperty("maxProfiles", out var mpEl) ? mpEl.GetInt32() : 3;
+                var allowShared = payload.TryGetProperty("allowSharedProxies", out var aspEl) && aspEl.ValueKind == JsonValueKind.True;
+                var isDefault = payload.TryGetProperty("isDefaultSignup", out var defEl) && defEl.ValueKind == JsonValueKind.True;
+                await _cloudSync.AdminUpdatePlanAsync(planId, name, desc, maxProfiles, allowShared, isDefault);
+                var plans = await _cloudSync.AdminListPlansAsync();
+                return new { ok = true, plans };
+            }
+
+            case "adminSetDefaultPlan":
+            {
+                var planId = payload.GetProperty("id").GetInt32();
+                await _cloudSync.AdminSetDefaultPlanAsync(planId);
+                var plans = await _cloudSync.AdminListPlansAsync();
+                return new { ok = true, plans };
+            }
+
+            case "adminDeletePlan":
+            {
+                var planId = payload.GetProperty("id").GetInt32();
+                await _cloudSync.AdminDeletePlanAsync(planId);
+                var plans = await _cloudSync.AdminListPlansAsync();
+                return new { ok = true, plans };
+            }
+
+            case "adminGetSmtp":
+            {
+                var smtp = await _cloudSync.AdminGetSmtpAsync();
+                return new { smtp };
+            }
+
+            case "adminSaveSmtp":
+            {
+                var host = payload.TryGetProperty("host", out var hEl) ? hEl.GetString() ?? "" : "";
+                var port = payload.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 587;
+                var enc = payload.TryGetProperty("encryption", out var eEl) ? eEl.GetString() ?? "tls" : "tls";
+                var user = payload.TryGetProperty("username", out var uEl) ? uEl.GetString() ?? "" : "";
+                var pass = payload.TryGetProperty("password", out var pwEl) ? pwEl.GetString() ?? "" : "";
+                var fromEmail = payload.TryGetProperty("fromEmail", out var feEl) ? feEl.GetString() ?? "" : "";
+                var fromName = payload.TryGetProperty("fromName", out var fnEl) ? fnEl.GetString() ?? "ProfileVault" : "ProfileVault";
+                var signupEnabled = !payload.TryGetProperty("signupEnabled", out var seEl) || seEl.ValueKind != JsonValueKind.False;
+                await _cloudSync.AdminSaveSmtpAsync(host, port, enc, user, pass, fromEmail, fromName, signupEnabled);
+                return new { ok = true, message = "SMTP settings saved!" };
+            }
+
+            case "adminTestSmtp":
+            {
+                var toEmail = payload.TryGetProperty("toEmail", out var tEl) ? tEl.GetString() ?? "" : "";
+                var msg = await _cloudSync.AdminTestSmtpAsync(toEmail);
+                return new { ok = true, message = msg };
+            }
+
+            case "cloudSignupRequest":
+            {
+                var email = payload.GetProperty("email").GetString() ?? "";
+                var password = payload.GetProperty("password").GetString() ?? "";
+                var displayName = payload.TryGetProperty("displayName", out var dn) ? dn.GetString() ?? "" : "";
+                var apiUrl = payload.TryGetProperty("apiUrl", out var au) ? au.GetString() : null;
+                var msg = await _cloudSync.SignupRequestAsync(email, password, displayName, apiUrl);
+                return new { ok = true, message = msg };
+            }
+
+            case "cloudSignupVerify":
+            {
+                var email = payload.GetProperty("email").GetString() ?? "";
+                var password = payload.GetProperty("password").GetString() ?? "";
+                var code = payload.GetProperty("code").GetString() ?? "";
+                var apiUrl = payload.TryGetProperty("apiUrl", out var au) ? au.GetString() : null;
+                return await _cloudSync.SignupVerifyAsync(email, password, code, apiUrl);
+            }
+
+            case "cloudRefreshMe":
+            {
+                var auth = await _cloudSync.RefreshMeAsync();
+                return new { auth };
             }
 
             case "adminUpdateCredits":

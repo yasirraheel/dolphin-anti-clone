@@ -358,10 +358,12 @@
       const authText = isWg
         ? '<span class="profile-sub">Key Pair (.conf)</span>'
         : (px.username ? escapeHtml(px.username) : '<span class="profile-sub">None</span>');
+      const sharedBadge = px.isShared ? '<span class="shared-badge">SHARED</span>' : '';
+      const isOwner = px.isOwner !== false;
       return `
       <tr>
         <td>
-          <strong class="px-row-name">${escapeHtml(px.name || cName || px.host)}</strong>
+          <strong class="px-row-name">${escapeHtml(px.name || cName || px.host)}</strong>${sharedBadge}
           <div class="px-live-status" id="pxStatus-${escapeHtml(px.id)}"></div>
         </td>
         <td>${protoBadge}</td>
@@ -371,8 +373,8 @@
         <td class="col-actions">
           <div class="px-row-actions">
             <button class="btn btn-sm btn-primary" data-px-test="${escapeHtml(px.id)}">Test</button>
-            <button class="btn btn-sm btn-outline" data-px-edit="${escapeHtml(px.id)}">Edit</button>
-            <button class="btn btn-sm btn-danger" data-px-delete="${escapeHtml(px.id)}">Delete</button>
+            ${isOwner ? `<button class="btn btn-sm btn-outline" data-px-edit="${escapeHtml(px.id)}">Edit</button>
+            <button class="btn btn-sm btn-danger" data-px-delete="${escapeHtml(px.id)}">Delete</button>` : ''}
           </div>
         </td>
       </tr>
@@ -643,12 +645,11 @@
     if (viewName === "branding") fillBrandForm();
     if (viewName === "dashboard") loadDashboard();
     if (viewName === "account") renderCloudAuth();
-    if (viewName === "users") loadAdminUsers();
+    if (viewName === "users") { loadAdminPlans().then(loadAdminUsers); }
+    if (viewName === "plans") loadAdminPlans();
     if (viewName === "bookmarks") loadSharedBookmarks();
     if (viewName === "settings" && state.cloudAuth && state.cloudAuth.role === "admin") {
-      callHost("adminGetSettings").then((r) => {
-        if (r && typeof r.flowVideoCost === "number") $("sFlowVideoCost").value = r.flowVideoCost;
-      }).catch(() => {});
+      loadAdminSmtp();
     }
   }
 
@@ -824,102 +825,431 @@
     } catch (err) { toast(err.message, "error"); }
   });
 
-  async function loadAdminUsers() {
-    const el = $("adminUsersList");
-    const assignBox = $("uAssignProfilesBox");
-    if (assignBox) {
-      assignBox.innerHTML = state.profiles.length
-        ? state.profiles.map((p) => `
-            <label style="flex-direction:row;align-items:center;gap:7px;cursor:pointer;color:var(--text-main);">
-              <input type="checkbox" class="u-create-prof-check" value="${escapeHtml(p.id)}" />
-              <span>${escapeHtml(p.name)}</span>
-            </label>
-          `).join("")
-        : '<span class="muted">No profiles created yet.</span>';
+  // ---- Gate Tabs: Sign In / Create Account (Email OTP) ----
+  let signupState = { email: "", password: "" };
+  function switchGateTab(tab) {
+    const isSu = tab === "signup";
+    $("tabGateSignIn")?.classList.toggle("active", !isSu);
+    $("tabGateSignUp")?.classList.toggle("active", isSu);
+    if ($("gateSignInForm")) $("gateSignInForm").style.display = isSu ? "none" : "block";
+    if ($("gateSignUpForm")) $("gateSignUpForm").style.display = isSu ? "block" : "none";
+    if ($("gateError")) $("gateError").textContent = "";
+    if ($("suError")) $("suError").textContent = "";
+  }
+  $("tabGateSignIn")?.addEventListener("click", () => switchGateTab("signin"));
+  $("tabGateSignUp")?.addEventListener("click", () => switchGateTab("signup"));
+
+  $("btnSignupRequest")?.addEventListener("click", async () => {
+    const displayName = $("suName").value.trim();
+    const email = $("suEmail").value.trim();
+    const password = $("suPassword").value;
+    $("suError").textContent = "";
+    if (!email || password.length < 6) {
+      $("suError").textContent = "Enter a valid email and password (min 6 characters).";
+      return;
     }
-    if (!el) return;
+    await withBtnSpinner($("btnSignupRequest"), "Sending OTP...", async () => {
+      try {
+        const apiUrl = state.brand.apiBaseUrl || "https://antidetect.previewforge.online";
+        const res = await callHost("cloudSignupRequest", { displayName, email, password, apiUrl });
+        signupState = { email, password, apiUrl };
+        $("signupStep1").style.display = "none";
+        $("signupStep2").style.display = "block";
+        $("signupOtpNotice").textContent = res.message || `6-digit code sent to ${email}.`;
+        $("btnSignupRequest").style.display = "none";
+        $("btnSignupVerify").style.display = "block";
+        $("btnSignupBack").style.display = "block";
+        $("suOtpCode").focus();
+      } catch (err) {
+        $("suError").textContent = err.message;
+      }
+    });
+  });
+
+  $("btnSignupBack")?.addEventListener("click", () => {
+    $("signupStep1").style.display = "block";
+    $("signupStep2").style.display = "none";
+    $("btnSignupRequest").style.display = "block";
+    $("btnSignupVerify").style.display = "none";
+    $("btnSignupBack").style.display = "none";
+    $("suError").textContent = "";
+  });
+
+  $("btnSignupVerify")?.addEventListener("click", async () => {
+    const code = $("suOtpCode").value.trim();
+    $("suError").textContent = "";
+    if (!/^\d{6}$/.test(code)) {
+      $("suError").textContent = "Enter the 6-digit numeric verification code.";
+      return;
+    }
+    await withBtnSpinner($("btnSignupVerify"), "Verifying...", async () => {
+      try {
+        const res = await callHost("cloudSignupVerify", {
+          email: signupState.email,
+          password: signupState.password,
+          code,
+          apiUrl: signupState.apiUrl
+        });
+        state.cloudAuth = res.auth;
+        const sync = await callHost("cloudSyncPull");
+        state.profiles = sync.profiles || [];
+        state.proxies = sync.proxies || [];
+        if (sync.settings) state.settings = sync.settings;
+        if (sync.policyStatus) state.policyStatus = sync.policyStatus;
+        // Reset signup UI
+        $("signupStep1").style.display = "block";
+        $("signupStep2").style.display = "none";
+        $("btnSignupRequest").style.display = "block";
+        $("btnSignupVerify").style.display = "none";
+        $("btnSignupBack").style.display = "none";
+        $("suOtpCode").value = "";
+        switchGateTab("signin");
+        renderCloudAuth();
+        renderProfiles();
+        renderProxies();
+        applyGates();
+        toast(`Welcome! Account created on ${state.cloudAuth.plan || "Free"} plan.`, "success");
+      } catch (err) {
+        $("suError").textContent = err.message;
+      }
+    });
+  });
+
+  // ---- Admin Plans Module ----
+  let cachedPlans = [];
+  async function loadAdminPlans() {
+    const grid = $("plansGrid");
     try {
-      const res = await callHost("adminListUsers");
-      const users = res.users || [];
-      el.innerHTML = users.map((u) => {
-        const assignedSet = new Set(u.assignedProfileIds || []);
-        const isUserAdmin = (u.role || "user") === "admin";
-        const profChecks = state.profiles.map((p) => `
-          <label style="flex-direction:row;align-items:center;gap:5px;cursor:pointer;font-size:11.5px;color:var(--text-muted);">
-            <input type="checkbox" class="u-assign-check" data-uid="${u.id}" value="${escapeHtml(p.id)}" ${assignedSet.has(p.id) ? "checked" : ""} />
-            <span>${escapeHtml(p.name)}</span>
-          </label>
-        `).join("");
-        return `
-          <div style="padding:10px 0;border-bottom:1px solid var(--border-subtle);">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span><strong style="color:#fff;">${escapeHtml(u.email)}</strong> ${u.displayName ? "(" + escapeHtml(u.displayName) + ")" : ""}</span>
-              <span class="tag-chip">${escapeHtml((u.role || "user").toUpperCase())}</span>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
-              <span class="muted" style="font-size:12px;">Credits:</span>
-              <input type="number" class="u-credits-input" data-uid="${u.id}" value="${u.credits ?? 0}" style="width:90px;height:32px;" />
-              <span class="muted" style="font-size:12px;">Cost:</span>
-              <input type="number" class="u-cost-input" data-uid="${u.id}" value="${u.generationCost ?? 10}" min="0" style="width:70px;height:32px;" />
-              <button class="btn btn-sm btn-outline" data-save-credits="${u.id}">Save Credits</button>
-              <span class="muted" style="font-size:11px;">(-1 = Unlimited)</span>
-            </div>
-            ${!isUserAdmin && state.profiles.length ? `
-              <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px;">
-                ${profChecks}
-                <button class="btn btn-sm btn-outline" data-save-assign="${u.id}">Save Access</button>
-              </div>
-            ` : isUserAdmin ? '<div class="muted" style="margin-top:4px;font-size:11px;">Full access to all profiles & policies</div>' : ""}
+      const res = await callHost("adminListPlans");
+      cachedPlans = res.plans || [];
+      // Populate Plan dropdown in Create User form
+      const nuPlan = $("nuPlan");
+      if (nuPlan) {
+        nuPlan.innerHTML = cachedPlans.map((p) =>
+          `<option value="${p.id}" data-max="${p.maxProfiles}" data-shared="${p.allowSharedProxies ? 1 : 0}" data-name="${escapeHtml(p.name)}">${escapeHtml(p.name)} (${p.maxProfiles} profiles)</option>`
+        ).join("");
+        const def = cachedPlans.find((p) => p.isDefaultSignup) || cachedPlans[0];
+        if (def) {
+          nuPlan.value = String(def.id);
+          if ($("nuMaxProfiles")) $("nuMaxProfiles").value = String(def.maxProfiles);
+          if ($("nuAllowShared")) $("nuAllowShared").checked = !!def.allowSharedProxies;
+        }
+      }
+      if (!grid) return;
+      if (!cachedPlans.length) {
+        grid.innerHTML = '<div class="muted">No plans created yet.</div>';
+        return;
+      }
+      grid.innerHTML = cachedPlans.map((p) => `
+        <div class="plan-card ${p.isDefaultSignup ? "is-default" : ""}">
+          <div class="plan-card-head">
+            <span class="plan-card-name">${escapeHtml(p.name)}</span>
+            ${p.isDefaultSignup ? '<span class="plan-default-badge">Default Sign-Up</span>' : ''}
           </div>
-        `;
-      }).join("") || "No users yet.";
+          <div class="plan-card-desc">${escapeHtml(p.description || "Custom user plan")}</div>
+          <div class="plan-card-features">
+            <div><strong>Max Profiles:</strong> ${p.maxProfiles}</div>
+            <div><strong>Shared Proxies:</strong> ${p.allowSharedProxies ? "Allowed" : "Own Proxies Only"}</div>
+            <div><strong>Users on Plan:</strong> ${p.usersCount || 0}</div>
+          </div>
+          <div class="plan-card-actions">
+            ${!p.isDefaultSignup ? `<button class="btn btn-sm btn-primary" data-plan-default="${p.id}">Set Default</button>` : ''}
+            <button class="btn btn-sm btn-outline" data-plan-edit="${p.id}">Edit</button>
+            ${!p.isDefaultSignup ? `<button class="btn btn-sm btn-danger" data-plan-del="${p.id}">Delete</button>` : ''}
+          </div>
+        </div>
+      `).join("");
     } catch (err) {
-      el.textContent = err.message;
+      if (grid) grid.innerHTML = `<div class="muted">${escapeHtml(err.message)}</div>`;
     }
   }
 
-  $("adminUsersList")?.addEventListener("click", async (e) => {
-    const crBtn = e.target.closest("button[data-save-credits]");
-    if (crBtn) {
-      const userId = Number(crBtn.dataset.saveCredits);
-      const credits = Number(document.querySelector(`.u-credits-input[data-uid="${userId}"]`).value);
-      const generationCost = Number(document.querySelector(`.u-cost-input[data-uid="${userId}"]`).value);
-      try {
-        await callHost("adminUpdateCredits", { userId, credits, generationCost });
-        toast("User credits updated!", "success");
-      } catch (err) { toast(err.message, "error"); }
-      return;
-    }
-    const btn = e.target.closest("button[data-save-assign]");
-    if (!btn) return;
-    const userId = Number(btn.dataset.saveAssign);
-    const ids = Array.from(document.querySelectorAll(`.u-assign-check[data-uid="${userId}"]:checked`))
-      .map((cb) => cb.value);
-    try {
-      await callHost("adminAssignProfiles", { userId, assignedProfileIds: ids });
-      toast("Profile access updated!", "success");
-    } catch (err) { toast(err.message, "error"); }
+  $("nuPlan")?.addEventListener("change", () => {
+    const opt = $("nuPlan").selectedOptions[0];
+    if (!opt) return;
+    if ($("nuMaxProfiles")) $("nuMaxProfiles").value = opt.dataset.max || "3";
+    if ($("nuAllowShared")) $("nuAllowShared").checked = opt.dataset.shared === "1";
   });
 
-  $("btnAdminCreateUser")?.addEventListener("click", async () => {
-    const assignedProfileIds = Array.from(document.querySelectorAll(".u-create-prof-check:checked"))
-      .map((cb) => cb.value);
-    try {
-      await callHost("adminCreateUser", {
-        displayName: $("uDisplayName").value.trim(),
-        email: $("uEmail").value.trim(),
-        password: $("uPassword").value,
-        role: $("uRole").value,
-        credits: Number($("uCredits").value),
-        generationCost: Number($("uGenCost").value),
-        assignedProfileIds
+  function resetPlanForm() {
+    $("plEditId").value = "";
+    $("plName").value = "";
+    $("plDesc").value = "";
+    $("plMaxProfiles").value = "3";
+    $("plAllowShared").checked = false;
+    $("plIsDefault").checked = false;
+    $("planFormTitle").textContent = "Add New Plan";
+    $("btnCancelPlanEdit").style.display = "none";
+  }
+
+  $("btnCancelPlanEdit")?.addEventListener("click", resetPlanForm);
+  $("btnRefreshPlans")?.addEventListener("click", (e) => withBtnSpinner(e.currentTarget, "Loading...", loadAdminPlans));
+
+  $("btnSavePlan")?.addEventListener("click", async (e) => {
+    const id = $("plEditId").value ? Number($("plEditId").value) : 0;
+    const payload = {
+      id,
+      name: $("plName").value.trim(),
+      description: $("plDesc").value.trim(),
+      maxProfiles: Math.max(1, Number($("plMaxProfiles").value) || 3),
+      allowSharedProxies: $("plAllowShared").checked,
+      isDefaultSignup: $("plIsDefault").checked
+    };
+    if (!payload.name) { toast("Plan name is required", "error"); return; }
+    await withBtnSpinner(e.currentTarget, "Saving...", async () => {
+      try {
+        await callHost(id ? "adminUpdatePlan" : "adminCreatePlan", payload);
+        resetPlanForm();
+        await loadAdminPlans();
+        toast(id ? "Plan updated!" : "Plan created!", "success");
+      } catch (err) { toast(err.message, "error"); }
+    });
+  });
+
+  $("plansGrid")?.addEventListener("click", async (e) => {
+    const defBtn = e.target.closest("button[data-plan-default]");
+    if (defBtn) {
+      const id = Number(defBtn.dataset.planDefault);
+      await withBtnSpinner(defBtn, "Setting...", async () => {
+        try {
+          await callHost("adminSetDefaultPlan", { id });
+          await loadAdminPlans();
+          toast("Default sign-up plan updated!", "success");
+        } catch (err) { toast(err.message, "error"); }
       });
-      $("uDisplayName").value = "";
-      $("uEmail").value = "";
-      $("uPassword").value = "";
-      toast("User created with credits & assigned profiles!", "success");
-      loadAdminUsers();
-    } catch (err) { toast(err.message, "error"); }
+      return;
+    }
+    const editBtn = e.target.closest("button[data-plan-edit]");
+    if (editBtn) {
+      const id = Number(editBtn.dataset.planEdit);
+      const p = cachedPlans.find((x) => x.id === id);
+      if (!p) return;
+      $("plEditId").value = String(p.id);
+      $("plName").value = p.name;
+      $("plDesc").value = p.description || "";
+      $("plMaxProfiles").value = String(p.maxProfiles);
+      $("plAllowShared").checked = !!p.allowSharedProxies;
+      $("plIsDefault").checked = !!p.isDefaultSignup;
+      $("planFormTitle").textContent = `Edit Plan: ${p.name}`;
+      $("btnCancelPlanEdit").style.display = "inline-flex";
+      return;
+    }
+    const delBtn = e.target.closest("button[data-plan-del]");
+    if (delBtn) {
+      const id = Number(delBtn.dataset.planDel);
+      await withBtnSpinner(delBtn, "...", async () => {
+        try {
+          await callHost("adminDeletePlan", { id });
+          await loadAdminPlans();
+          toast("Plan deleted", "info");
+        } catch (err) { toast(err.message, "error"); }
+      });
+    }
+  });
+
+  // ---- Admin Users Module ----
+  async function loadAdminUsers() {
+    const tbody = $("usersTbody");
+    if (!tbody) return;
+    try {
+      const res = await callHost("adminListUsers");
+      const users = res.users || [];
+      if (!users.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:20px;">No users yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = users.map((u) => {
+        const isAdm = (u.role || "user") === "admin";
+        const planOpts = cachedPlans.map((p) =>
+          `<option value="${p.id}" data-max="${p.maxProfiles}" data-shared="${p.allowSharedProxies ? 1 : 0}" data-name="${escapeHtml(p.name)}" ${u.planId === p.id ? "selected" : ""}>${escapeHtml(p.name)}</option>`
+        ).join("");
+        const verifiedChip = u.emailVerified
+          ? '<span class="status-chip ok">Verified</span>'
+          : '<span class="status-chip warn">Unverified</span>';
+        const tfaChip = u.totpEnabled ? ' <span class="status-chip ok">2FA</span>' : '';
+        return `
+          <tr data-user-row="${u.id}">
+            <td>
+              <strong style="color:#fff;">${escapeHtml(u.email)}</strong>
+              ${u.displayName ? `<div class="muted" style="font-size:12px;">${escapeHtml(u.displayName)}</div>` : ""}
+            </td>
+            <td>
+              ${isAdm ? '<span class="tag-chip">ADMIN</span>' : `<select class="u-row-plan" data-uid="${u.id}">${planOpts}</select>`}
+            </td>
+            <td>
+              ${isAdm ? `<span class="muted">${u.profilesUsed} / &infin;</span>` : `
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span style="font-weight:700;color:#fff;">${u.profilesUsed} /</span>
+                  <input type="number" class="u-row-max" data-uid="${u.id}" min="1" value="${u.maxProfiles}" style="width:72px;" />
+                </div>
+              `}
+            </td>
+            <td>
+              ${isAdm ? '<span class="status-chip ok">Full</span>' : `
+                <label class="checkbox-row" style="cursor:pointer;">
+                  <input type="checkbox" class="u-row-shared" data-uid="${u.id}" ${u.allowSharedProxies ? "checked" : ""} />
+                  <span>Allow</span>
+                </label>
+              `}
+            </td>
+            <td>
+              ${isAdm ? '<span class="status-chip ok">Active</span>' : `
+                <select class="u-row-status" data-uid="${u.id}">
+                  <option value="active" ${u.status === "active" ? "selected" : ""}>Active</option>
+                  <option value="suspended" ${u.status === "suspended" ? "selected" : ""}>Suspended</option>
+                </select>
+              `}
+            </td>
+            <td>${verifiedChip}${tfaChip}</td>
+            <td class="col-actions">
+              ${isAdm ? '<span class="muted" style="font-size:12px;">Owner</span>' : `
+                <div class="px-row-actions">
+                  <button class="btn btn-sm btn-primary" data-u-save="${u.id}">Save</button>
+                  <button class="btn btn-sm btn-danger" data-u-del="${u.id}">Delete</button>
+                </div>
+              `}
+            </td>
+          </tr>
+        `;
+      }).join("");
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="7" class="muted" style="padding:18px;">${escapeHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  $("btnRefreshUsers")?.addEventListener("click", (e) => withBtnSpinner(e.currentTarget, "Loading...", () => loadAdminPlans().then(loadAdminUsers)));
+
+  $("usersTbody")?.addEventListener("change", (e) => {
+    if (!e.target.classList.contains("u-row-plan")) return;
+    const uid = e.target.dataset.uid;
+    const opt = e.target.selectedOptions[0];
+    if (!opt) return;
+    const maxEl = document.querySelector(`.u-row-max[data-uid="${uid}"]`);
+    const shEl = document.querySelector(`.u-row-shared[data-uid="${uid}"]`);
+    if (maxEl && opt.dataset.max) maxEl.value = opt.dataset.max;
+    if (shEl && opt.dataset.shared !== undefined) shEl.checked = opt.dataset.shared === "1";
+  });
+
+  $("usersTbody")?.addEventListener("click", async (e) => {
+    const saveBtn = e.target.closest("button[data-u-save]");
+    if (saveBtn) {
+      const uid = Number(saveBtn.dataset.uSave);
+      const planSel = document.querySelector(`.u-row-plan[data-uid="${uid}"]`);
+      const planOpt = planSel?.selectedOptions[0];
+      const planId = planSel && planSel.value ? Number(planSel.value) : null;
+      const plan = planOpt?.dataset.name || "Free";
+      const maxProfiles = Math.max(1, Number(document.querySelector(`.u-row-max[data-uid="${uid}"]`)?.value) || 3);
+      const allowSharedProxies = !!document.querySelector(`.u-row-shared[data-uid="${uid}"]`)?.checked;
+      const status = document.querySelector(`.u-row-status[data-uid="${uid}"]`)?.value || "active";
+      await withBtnSpinner(saveBtn, "Saving...", async () => {
+        try {
+          await callHost("adminUpdateUser", { userId: uid, planId, plan, maxProfiles, allowSharedProxies, status });
+          toast("User updated!", "success");
+          await loadAdminUsers();
+        } catch (err) { toast(err.message, "error"); }
+      });
+      return;
+    }
+    const delBtn = e.target.closest("button[data-u-del]");
+    if (delBtn) {
+      const uid = Number(delBtn.dataset.uDel);
+      await withBtnSpinner(delBtn, "...", async () => {
+        try {
+          await callHost("adminDeleteUser", { userId: uid });
+          toast("User deleted", "info");
+          await loadAdminUsers();
+        } catch (err) { toast(err.message, "error"); }
+      });
+    }
+  });
+
+  $("btnCreateUser")?.addEventListener("click", async (e) => {
+    const planSel = $("nuPlan");
+    const planOpt = planSel?.selectedOptions[0];
+    const planId = planSel && planSel.value ? Number(planSel.value) : null;
+    const plan = planOpt?.dataset.name || "Free";
+    const email = $("nuEmail").value.trim();
+    const password = $("nuPass").value;
+    if (!email || password.length < 6) {
+      toast("Valid email and password (min 6 chars) required", "error");
+      return;
+    }
+    await withBtnSpinner(e.currentTarget, "Creating...", async () => {
+      try {
+        await callHost("adminCreateUser", {
+          displayName: $("nuName").value.trim(),
+          email,
+          password,
+          role: "user",
+          planId,
+          plan,
+          maxProfiles: Math.max(1, Number($("nuMaxProfiles").value) || 3),
+          allowSharedProxies: $("nuAllowShared").checked
+        });
+        $("nuName").value = "";
+        $("nuEmail").value = "";
+        $("nuPass").value = "";
+        toast("User created!", "success");
+        await loadAdminPlans();
+        await loadAdminUsers();
+      } catch (err) { toast(err.message, "error"); }
+    });
+  });
+
+  // ---- Admin SMTP Settings ----
+  async function loadAdminSmtp() {
+    if (!$("smtpHost")) return;
+    try {
+      const res = await callHost("adminGetSmtp");
+      const s = res.smtp || {};
+      $("smtpHost").value = s.host || "";
+      $("smtpPort").value = String(s.port || 465);
+      $("smtpEnc").value = s.encryption || "ssl";
+      $("smtpUser").value = s.username || "";
+      $("smtpPass").value = "";
+      $("smtpPass").placeholder = s.hasPassword ? "Saved (leave blank to keep)" : "SMTP password / app password";
+      $("smtpFromEmail").value = s.fromEmail || "";
+      $("smtpFromName").value = s.fromName || "ProfileVault";
+      $("smtpSignupEnabled").checked = s.signupEnabled !== false;
+      $("smtpStatusText").textContent = s.host ? `Configured: ${s.host}:${s.port}` : "Not configured yet.";
+    } catch (err) {
+      $("smtpStatusText").textContent = err.message;
+    }
+  }
+
+  $("btnSaveSmtp")?.addEventListener("click", async (e) => {
+    await withBtnSpinner(e.currentTarget, "Saving...", async () => {
+      try {
+        const res = await callHost("adminSaveSmtp", {
+          host: $("smtpHost").value.trim(),
+          port: Number($("smtpPort").value) || 465,
+          encryption: $("smtpEnc").value,
+          username: $("smtpUser").value.trim(),
+          password: $("smtpPass").value,
+          fromEmail: $("smtpFromEmail").value.trim(),
+          fromName: $("smtpFromName").value.trim() || "ProfileVault",
+          signupEnabled: $("smtpSignupEnabled").checked
+        });
+        $("smtpPass").value = "";
+        $("smtpStatusText").textContent = res.message || "SMTP settings saved!";
+        toast("SMTP settings saved!", "success");
+      } catch (err) { toast(err.message, "error"); }
+    });
+  });
+
+  $("btnTestSmtp")?.addEventListener("click", async (e) => {
+    const toEmail = $("smtpTestEmail").value.trim() || (state.cloudAuth && state.cloudAuth.email) || "";
+    if (!toEmail) { toast("Enter a test email address", "error"); return; }
+    await withBtnSpinner(e.currentTarget, "Sending...", async () => {
+      try {
+        const res = await callHost("adminTestSmtp", { toEmail });
+        $("smtpStatusText").textContent = res.message || "Test email sent!";
+        toast(res.message || "Test email sent!", "success");
+      } catch (err) {
+        $("smtpStatusText").textContent = err.message;
+        toast(err.message, "error");
+      }
+    });
   });
 
   let pending2fa = null;
@@ -1015,9 +1345,14 @@
     const auth = state.cloudAuth || {};
     const uEl = $("dashUserDetails");
     if (uEl) {
+      const isAdm = (auth.role || "user") === "admin";
+      const quotaText = isAdm
+        ? `${state.profiles.length} / Unlimited`
+        : `${state.profiles.length} / ${auth.maxProfiles || 3}`;
       uEl.innerHTML =
-        `<div><strong style="color:#fff;">Owner:</strong> ${escapeHtml(auth.email || "Not signed in")}</div>` +
-        `<div><strong style="color:#fff;">Mode:</strong> Single-User Personal Vault</div>` +
+        `<div><strong style="color:#fff;">Account:</strong> ${escapeHtml(auth.email || "Not signed in")}</div>` +
+        `<div><strong style="color:#fff;">Plan:</strong> ${escapeHtml(auth.plan || (isAdm ? "Admin" : "Free"))} (${quotaText} profiles)</div>` +
+        `<div><strong style="color:#fff;">Shared Proxies:</strong> ${(isAdm || auth.allowSharedProxies) ? "Allowed" : "Own Proxies Only"}</div>` +
         `<div><strong style="color:#fff;">2FA:</strong> ${auth.totpEnabled ? "Enabled" : "Not enabled"}</div>`;
     }
     const cEl = $("dashProfilesCount");
@@ -1729,6 +2064,7 @@
     $("pxUser").value = isEdit ? (existing.username || "") : "";
     $("pxPass").value = isEdit ? (existing.password || "") : "";
     if ($("pxWgConfig")) $("pxWgConfig").value = isEdit ? (existing.wireGuardConfig || "") : "";
+    if ($("pxIsShared")) $("pxIsShared").checked = isEdit ? !!existing.isShared : false;
     const titleEl = $("proxyModal")?.querySelector(".drawer-header h2");
     if (titleEl) titleEl.textContent = isEdit ? "Edit Proxy" : "Add Proxy";
     syncProxyModalFields();
@@ -1768,7 +2104,8 @@
       port: isWg ? 0 : (Number($("pxPort").value) || 8080),
       username: isWg ? "" : $("pxUser").value.trim(),
       password: isWg ? "" : $("pxPass").value,
-      wireGuardConfig: isWg && $("pxWgConfig") ? $("pxWgConfig").value.trim() : ""
+      wireGuardConfig: isWg && $("pxWgConfig") ? $("pxWgConfig").value.trim() : "",
+      isShared: !!($("pxIsShared") && $("pxIsShared").checked)
     };
     if (isWg) {
       if (!proxy.wireGuardConfig) return toast("Load or paste a Surfshark / WireGuard .conf file", "error");
