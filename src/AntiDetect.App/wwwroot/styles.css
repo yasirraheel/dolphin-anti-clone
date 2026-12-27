@@ -2592,7 +2592,7 @@ input[type="checkbox"] {
 
 /* ---- v1.0.18 Unified Full-Width Compact Settings Card ---- */
 .settings-unified-wrap {
-  padding: 16px 24px 28px;
+  padding: 16px 24px 120px;
 }
 .settings-unified-card {
   width: 100%;
@@ -2600,14 +2600,18 @@ input[type="checkbox"] {
   border: 1px solid var(--accent-border);
   border-radius: 14px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  overflow: hidden;
+  overflow: visible;
 }
 .settings-section {
+  position: relative;
   padding: 16px 22px;
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.settings-unified-card .pv-select-menu {
+  z-index: 9999 !important;
 }
 .settings-section:last-child {
   border-bottom: none;
