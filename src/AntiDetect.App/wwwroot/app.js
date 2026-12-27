@@ -296,7 +296,7 @@
                     ? '<svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12"><rect x="5" y="5" width="14" height="14" rx="3"/></svg><span>Stop</span>'
                     : '<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M6.5 4.86a1.5 1.5 0 0 1 2.27-1.29l10.67 6.39a1.5 1.5 0 0 1 0 2.58L8.77 18.93A1.5 1.5 0 0 1 6.5 17.64V4.86z"/></svg><span>Start</span>'}
                 </button>
-                <div class="action-icons admin-only">
+                <div class="action-icons">
                   ${p.totpSecret ? `<button class="totp-row-btn" data-action="copy2fa" data-id="${escapeHtml(p.id)}" title="Copy live 2FA code">2FA</button>` : ""}
                   <button class="row-icon-btn" data-action="edit" data-id="${escapeHtml(p.id)}" title="Edit profile">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
