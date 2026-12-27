@@ -593,6 +593,7 @@
     }
   }
 
+  let suppressAppProxyAutoConnect = false;
   function fillSettingsForm() {
     const s = state.settings || {};
     $("sEnginePath").value = s.enginePath || "";
@@ -617,8 +618,10 @@
             : `${px.name || px.host} (${(px.protocol || "http").toUpperCase()}://${px.host}:${px.port})`;
           return `<option value="${escapeHtml(px.id)}">${escapeHtml(label)}</option>`;
         }).join("");
+      suppressAppProxyAutoConnect = true;
       apSel.value = s.appProxyId || "";
       apSel.dispatchEvent(new Event("change", { bubbles: true }));
+      suppressAppProxyAutoConnect = false;
     }
     setAppProxyBadge("idle", state.appProxyStatus || "Direct (no proxy)");
     renderPolicyStatus();
@@ -2241,6 +2244,34 @@
   }
 
   $("btnTestAppProxy")?.addEventListener("click", (e) => runAppProxyLiveTest(e.currentTarget));
+
+  $("sAppProxyId")?.addEventListener("change", async () => {
+    if (suppressAppProxyAutoConnect) return;
+    const selectedId = $("sAppProxyId").value || null;
+    const selectedLabel = $("sAppProxyId").selectedOptions[0]?.textContent || "Direct";
+    setAppProxyBadge("connecting", selectedId ? `Connecting to ${selectedLabel}...` : "Switching to Direct...");
+    try {
+      const s = {
+        ...state.settings,
+        appProxyId: selectedId
+      };
+      const res = await callHost("saveSettings", s);
+      state.settings = res.settings;
+      state.appProxyStatus = res.appProxyStatus || "Direct (no proxy)";
+      if (res.appProxyStatus && res.appProxyStatus.toLowerCase().includes("failed")) {
+        setAppProxyBadge("err", res.appProxyStatus);
+        toast(res.appProxyStatus, "error");
+        return;
+      }
+      await runAppProxyLiveTest(null);
+      if (state.appProxyStatus && state.appProxyStatus.toLowerCase().startsWith("connected")) {
+        toast(state.appProxyStatus, "success");
+      }
+    } catch (err) {
+      setAppProxyBadge("err", err.message);
+      toast(err.message, "error");
+    }
+  });
 
   $("btnSaveSettings").addEventListener("click", async (e) => {
     const s = {
