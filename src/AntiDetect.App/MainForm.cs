@@ -1350,37 +1350,57 @@ public sealed class MainForm : Form
                 return (true, "Direct");
             }
 
-            var psi = new System.Diagnostics.ProcessStartInfo
+            var endpoints = new[]
             {
-                FileName = "curl.exe",
-                Arguments = $"-sS --max-time 18 {curlProxyArg} http://ip-api.com/json/?fields=status,message,query,country",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
+                "http://ip-api.com/json/?fields=status,message,query,country",
+                "https://ipinfo.io/json",
+                "https://api.ipify.org?format=json"
             };
-            using var proc = System.Diagnostics.Process.Start(psi);
-            if (proc == null)
-                return (false, "Could not run curl.exe for proxy check.");
-            var stdout = await proc.StandardOutput.ReadToEndAsync();
-            var stderr = await proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
-
-            if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
+            string lastErr = "";
+            foreach (var ep in endpoints)
             {
-                var wgLog = isWg && tempBridge != null ? tempBridge.GetBridgeLog(tempId) : "";
-                return (false, BuildSpecificProxyFailureMessage(stderr, wgLog));
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "curl.exe",
+                    Arguments = $"-sS --max-time 12 {curlProxyArg} {ep}",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using var proc = System.Diagnostics.Process.Start(psi);
+                if (proc == null) continue;
+                var stdout = await proc.StandardOutput.ReadToEndAsync();
+                var stderr = await proc.StandardError.ReadToEndAsync();
+                await proc.WaitForExitAsync();
+
+                if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
+                {
+                    lastErr = stderr;
+                    continue;
+                }
+                try
+                {
+                    using var doc = JsonDocument.Parse(stdout);
+                    var r = doc.RootElement;
+                    if (r.TryGetProperty("status", out var st) && st.GetString() == "success")
+                    {
+                        var ip = r.TryGetProperty("query", out var ipEl) ? ipEl.GetString() ?? "" : "";
+                        var country = r.TryGetProperty("country", out var cEl) ? cEl.GetString() ?? "" : "";
+                        return (true, $"{ip} · {country}");
+                    }
+                    if (r.TryGetProperty("ip", out var ipOnlyEl))
+                    {
+                        var ip = ipOnlyEl.GetString() ?? "";
+                        var cc = r.TryGetProperty("country", out var ccEl) ? ccEl.GetString() ?? "" : "";
+                        return (true, string.IsNullOrWhiteSpace(cc) ? ip : $"{ip} · {cc}");
+                    }
+                }
+                catch { }
             }
 
-            using var doc = JsonDocument.Parse(stdout);
-            var r = doc.RootElement;
-            if (r.TryGetProperty("status", out var st) && st.GetString() == "success")
-            {
-                var ip = r.TryGetProperty("query", out var ipEl) ? ipEl.GetString() ?? "" : "";
-                var country = r.TryGetProperty("country", out var cEl) ? cEl.GetString() ?? "" : "";
-                return (true, $"{ip} · {country}");
-            }
-            return (false, r.TryGetProperty("message", out var mEl) ? mEl.GetString() ?? "Proxy check failed." : "Proxy check failed.");
+            var wgLog = isWg && tempBridge != null ? tempBridge.GetBridgeLog(tempId) : "";
+            return (false, BuildSpecificProxyFailureMessage(lastErr, wgLog));
         }
         catch (Exception ex)
         {
