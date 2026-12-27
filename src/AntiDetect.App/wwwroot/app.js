@@ -623,7 +623,12 @@
       apSel.dispatchEvent(new Event("change", { bubbles: true }));
       suppressAppProxyAutoConnect = false;
     }
-    setAppProxyBadge("idle", state.appProxyStatus || "Direct (no proxy)");
+    const savedMode = state.appProxyMode || (
+      String(state.appProxyStatus || "").toLowerCase().startsWith("connected") ? "ok"
+      : String(state.appProxyStatus || "").toLowerCase().startsWith("failed") ? "err"
+      : "idle"
+    );
+    setAppProxyBadge(savedMode, state.appProxyStatus || "Direct (no proxy)");
     renderPolicyStatus();
   }
 
@@ -2203,6 +2208,7 @@
     if (res && res.path) $("sEnginePath").value = res.path;
   });
   function setAppProxyBadge(mode, text) {
+    state.appProxyMode = mode;
     const el = $("appProxyStatusText");
     if (el) {
       el.className = "info-box settings-root-box app-proxy-pill " + mode;
