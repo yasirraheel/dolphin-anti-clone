@@ -673,6 +673,10 @@ public sealed class MainForm : Form
                     proxies.Insert(0, incoming);
                 }
                 _storage.SaveProxies(proxies);
+                if (_cloudSync.IsAuthenticated)
+                {
+                    try { await _cloudSync.PushProxyAsync(incoming); } catch { }
+                }
                 return new { proxy = incoming, proxies };
             }
 
@@ -685,6 +689,10 @@ public sealed class MainForm : Form
                     throw new InvalidOperationException("Shared admin proxies cannot be deleted.");
                 var proxies = currentProxies.Where(p => p.Id != id).ToList();
                 _storage.SaveProxies(proxies);
+                if (_cloudSync.IsAuthenticated)
+                {
+                    try { await _cloudSync.DeleteProxyRemoteAsync(id); } catch { }
+                }
                 return new { proxies };
             }
 
