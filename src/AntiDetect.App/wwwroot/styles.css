@@ -2809,3 +2809,128 @@ input[type="checkbox"] {
   border-color: rgba(248, 113, 113, 0.4);
   background: rgba(239, 68, 68, 0.12);
 }
+
+
+/* ---- v1.0.21 Global Consistent Inputs, Dropdowns, Labels & Buttons ---- */
+input[type="text"],
+input[type="email"],
+input[type="number"],
+input[type="password"],
+input[type="url"],
+input[type="search"],
+select,
+.pv-select-trigger,
+#view-users input[type="text"],
+#view-users input[type="email"],
+#view-users input[type="number"],
+#view-users input[type="password"],
+#view-users select,
+#view-plans input[type="text"],
+#view-plans input[type="number"],
+.settings-unified-card input[type="text"],
+.settings-unified-card input[type="email"],
+.settings-unified-card input[type="number"],
+.settings-unified-card input[type="password"],
+.settings-unified-card select,
+.settings-unified-card .pv-select-trigger {
+  height: 44px !important;
+  border-radius: 10px !important;
+  background: color-mix(in srgb, var(--bg-primary) 72%, #000 28%) !important;
+  border: 1px solid var(--accent-border) !important;
+  color: #f8fafc !important;
+  font-size: 14.5px !important;
+  font-weight: 500 !important;
+  padding: 0 14px !important;
+  box-sizing: border-box !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+}
+.search-box input[type="text"] {
+  padding-left: 38px !important;
+}
+textarea,
+.settings-unified-card textarea {
+  border-radius: 10px !important;
+  background: color-mix(in srgb, var(--bg-primary) 72%, #000 28%) !important;
+  border: 1px solid var(--accent-border) !important;
+  color: #f8fafc !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  padding: 12px 14px !important;
+  box-sizing: border-box !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+}
+input[type="text"]:hover,
+input[type="email"]:hover,
+input[type="number"]:hover,
+input[type="password"]:hover,
+select:hover,
+textarea:hover,
+.pv-select-trigger:hover {
+  border-color: var(--accent) !important;
+}
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="number"]:focus,
+input[type="password"]:focus,
+select:focus,
+textarea:focus,
+.pv-select-wrap.open .pv-select-trigger {
+  outline: none !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2), 0 0 14px var(--accent-glow) !important;
+}
+.pv-select-menu {
+  border-radius: 10px !important;
+  border: 1px solid var(--accent-border) !important;
+  background: color-mix(in srgb, var(--bg-secondary) 92%, #000 8%) !important;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.68) !important;
+  overflow-y: auto !important;
+  z-index: 9999 !important;
+}
+.pv-select-option {
+  padding: 12px 14px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: #f1f5f9 !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+.pv-select-option:last-child {
+  border-bottom: none !important;
+}
+.pv-select-option:hover,
+.pv-select-option.selected {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+}
+.btn {
+  height: 42px !important;
+  padding: 0 18px !important;
+  border-radius: 10px !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: filter 0.15s ease, background 0.15s ease, border-color 0.15s ease !important;
+}
+.btn-sm {
+  height: 36px !important;
+  padding: 0 14px !important;
+  border-radius: 9px !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+}
+.plan-icon-btn {
+  width: 36px !important;
+  min-width: 36px !important;
+  height: 36px !important;
+  padding: 0 !important;
+}
+.settings-root-box,
+.settings-btn-inline {
+  height: 44px !important;
+}
+.settings-root-box {
+  border-radius: 10px !important;
+}
