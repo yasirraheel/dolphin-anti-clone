@@ -2766,3 +2766,46 @@ input[type="checkbox"] {
   border-color: rgba(248, 113, 113, 0.45) !important;
   background: rgba(239, 68, 68, 0.1) !important;
 }
+
+/* ---- Global Header Live Network / VPN Status Pill ---- */
+.header-net-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+.header-net-pill:hover {
+  filter: brightness(1.15);
+}
+.header-net-pill .net-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.header-net-pill.ok {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(16, 185, 129, 0.12);
+}
+.header-net-pill.connecting {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.4);
+  background: rgba(245, 158, 11, 0.12);
+}
+.header-net-pill.err {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.4);
+  background: rgba(239, 68, 68, 0.12);
+}

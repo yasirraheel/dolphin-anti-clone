@@ -1484,6 +1484,7 @@
       renderProfiles();
       renderCloudAuth();
       applyGates();
+      runAppProxyLiveTest(null);
       toast("Signed out & closed all running browsers", "info");
     });
   }
@@ -2200,11 +2201,20 @@
   });
   function setAppProxyBadge(mode, text) {
     const el = $("appProxyStatusText");
-    if (!el) return;
-    el.className = "info-box settings-root-box app-proxy-pill " + mode;
-    const dot = mode === "ok" ? "● " : mode === "connecting" ? "◌ " : mode === "err" ? "✕ " : "";
-    el.textContent = dot + (text || "Direct (no proxy)");
+    if (el) {
+      el.className = "info-box settings-root-box app-proxy-pill " + mode;
+      const dot = mode === "ok" ? "● " : mode === "connecting" ? "◌ " : mode === "err" ? "✕ " : "";
+      el.textContent = dot + (text || "Direct (no proxy)");
+    }
+    const pill = $("headerNetPill");
+    const hText = $("headerNetText");
+    if (pill && hText) {
+      pill.className = "header-net-pill " + mode;
+      hText.textContent = text || "Direct (no proxy)";
+    }
   }
+
+  $("headerNetPill")?.addEventListener("click", () => runAppProxyLiveTest(null));
 
   async function runAppProxyLiveTest(btn) {
     setAppProxyBadge("connecting", "Connecting & checking live IP...");
@@ -2214,12 +2224,12 @@
         if (r && r.ok) {
           state.appProxyStatus = r.message;
           setAppProxyBadge("ok", r.message);
-          toast(r.message, "success");
+          if (btn) toast(r.message, "success");
         } else {
           const msg = (r && r.message) ? r.message : "Proxy connection failed";
           state.appProxyStatus = msg;
           setAppProxyBadge("err", msg);
-          toast(msg, "error");
+          if (btn) toast(msg, "error");
         }
       } catch (err) {
         setAppProxyBadge("err", err.message);
@@ -2419,6 +2429,7 @@
       renderProxies();
       renderCloudAuth();
       applyGates();
+      runAppProxyLiveTest(null);
 
       if (state.cloudAuth && state.cloudAuth.authenticated) {
         callHost("cloudSyncPull").then((sync) => {
