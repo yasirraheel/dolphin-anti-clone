@@ -620,9 +620,7 @@
       apSel.value = s.appProxyId || "";
       apSel.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    if ($("appProxyStatusText")) {
-      $("appProxyStatusText").textContent = state.appProxyStatus || "Direct (no proxy)";
-    }
+    setAppProxyBadge("idle", state.appProxyStatus || "Direct (no proxy)");
     renderPolicyStatus();
   }
 
@@ -2200,6 +2198,40 @@
     const res = await callHost("browseEngine");
     if (res && res.path) $("sEnginePath").value = res.path;
   });
+  function setAppProxyBadge(mode, text) {
+    const el = $("appProxyStatusText");
+    if (!el) return;
+    el.className = "info-box settings-root-box app-proxy-pill " + mode;
+    const dot = mode === "ok" ? "● " : mode === "connecting" ? "◌ " : mode === "err" ? "✕ " : "";
+    el.textContent = dot + (text || "Direct (no proxy)");
+  }
+
+  async function runAppProxyLiveTest(btn) {
+    setAppProxyBadge("connecting", "Connecting & checking live IP...");
+    const run = async () => {
+      try {
+        const r = await callHost("testAppProxy");
+        if (r && r.ok) {
+          state.appProxyStatus = r.message;
+          setAppProxyBadge("ok", r.message);
+          toast(r.message, "success");
+        } else {
+          const msg = (r && r.message) ? r.message : "Proxy connection failed";
+          state.appProxyStatus = msg;
+          setAppProxyBadge("err", msg);
+          toast(msg, "error");
+        }
+      } catch (err) {
+        setAppProxyBadge("err", err.message);
+        toast(err.message, "error");
+      }
+    };
+    if (btn) await withBtnSpinner(btn, "Testing...", run);
+    else await run();
+  }
+
+  $("btnTestAppProxy")?.addEventListener("click", (e) => runAppProxyLiveTest(e.currentTarget));
+
   $("btnSaveSettings").addEventListener("click", async (e) => {
     const s = {
       ...state.settings,
@@ -2212,6 +2244,7 @@
       autoCheckUpdates: $("sAutoCheckUpdates").checked,
       appProxyId: $("sAppProxyId") ? ($("sAppProxyId").value || null) : null
     };
+    setAppProxyBadge("connecting", s.appProxyId ? "Connecting to selected proxy..." : "Switching to Direct...");
     await withBtnSpinner(e.currentTarget, "Saving...", async () => {
       try {
         const res = await callHost("saveSettings", s);
@@ -2219,10 +2252,17 @@
         state.engineAvailable = res.engineAvailable;
         state.resolvedEnginePath = res.resolvedEnginePath;
         state.appProxyStatus = res.appProxyStatus || "Direct (no proxy)";
-        if ($("appProxyStatusText")) $("appProxyStatusText").textContent = state.appProxyStatus;
         renderEngineStatus();
-        toast(`Settings saved — ${state.appProxyStatus}`, "success");
-      } catch (err) { toast(err.message, "error"); }
+        if (res.appProxyStatus && res.appProxyStatus.toLowerCase().includes("failed")) {
+          setAppProxyBadge("err", res.appProxyStatus);
+          toast(res.appProxyStatus, "error");
+        } else {
+          await runAppProxyLiveTest(null);
+        }
+      } catch (err) {
+        setAppProxyBadge("err", err.message);
+        toast(err.message, "error");
+      }
     });
   });
   $("btnSaveFlowCost")?.addEventListener("click", async () => {

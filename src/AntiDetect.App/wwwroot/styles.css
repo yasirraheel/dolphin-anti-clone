@@ -2750,3 +2750,19 @@ input[type="checkbox"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.app-proxy-pill.ok {
+  color: #34d399 !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  background: rgba(16, 185, 129, 0.1) !important;
+}
+.app-proxy-pill.connecting {
+  color: #fbbf24 !important;
+  border-color: rgba(251, 191, 36, 0.45) !important;
+  background: rgba(245, 158, 11, 0.1) !important;
+}
+.app-proxy-pill.err {
+  color: #f87171 !important;
+  border-color: rgba(248, 113, 113, 0.45) !important;
+  background: rgba(239, 68, 68, 0.1) !important;
+}

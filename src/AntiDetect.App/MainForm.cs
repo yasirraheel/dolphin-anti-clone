@@ -947,6 +947,13 @@ public sealed class MainForm : Form
                 return new { ok = true, bookmarks };
             }
 
+            case "testAppProxy":
+            {
+                var (ok, ipInfo, msg) = await _cloudSync.TestAppProxyLiveAsync();
+                _appProxyStatus = ok ? msg : $"Failed: {msg}";
+                return new { ok, ipInfo, message = _appProxyStatus };
+            }
+
             case "testConnection":
             {
                 var (ok, msg) = await _cloudSync.TestConnectionAsync();

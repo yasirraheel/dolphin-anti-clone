@@ -417,6 +417,30 @@ public sealed class CloudSyncService
         await DeleteAsync(ApiBaseUrl, $"/api/bookmarks/{id}", Session!.Token);
     }
 
+    public async Task<(bool Ok, string IpInfo, string Message)> TestAppProxyLiveAsync()
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(14));
+            var json = await _http.GetStringAsync("http://ip-api.com/json/?fields=status,message,query,country", cts.Token);
+            using var doc = JsonDocument.Parse(json);
+            var r = doc.RootElement;
+            if (r.TryGetProperty("status", out var st) && st.GetString() == "success")
+            {
+                var ip = r.TryGetProperty("query", out var ipEl) ? ipEl.GetString() ?? "" : "";
+                var country = r.TryGetProperty("country", out var cEl) ? cEl.GetString() ?? "" : "";
+                var mode = string.IsNullOrWhiteSpace(ActiveAppProxy) ? "Direct" : "Proxy";
+                return (true, $"{ip} · {country}", $"Connected ({mode}): {ip} · {country}");
+            }
+            var errMsg = r.TryGetProperty("message", out var mEl) ? mEl.GetString() ?? "IP lookup failed" : "IP lookup failed";
+            return (false, "", errMsg);
+        }
+        catch (Exception ex)
+        {
+            return (false, "", ex.Message);
+        }
+    }
+
     public async Task<(bool Ok, string Message)> TestConnectionAsync()
     {
         try
