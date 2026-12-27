@@ -578,51 +578,62 @@ public sealed class MainForm : Form
                             curlProxyArg = $"-x {scheme}://{auth}{px.Host}:{px.Port}";
                     }
 
-                    var psi = new System.Diagnostics.ProcessStartInfo
+                    // Try fast primary + fallback IP lookup services so Surfshark rate-limits on one site don't show false failures
+                    var endpoints = new[]
                     {
-                        FileName = "curl.exe",
-                        Arguments = $"-sS --max-time 18 {curlProxyArg} http://ip-api.com/json/?fields=status,message,query,country,countryCode,city,isp",
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
+                        "http://ip-api.com/json/?fields=status,message,query,country,countryCode,city,isp",
+                        "https://ipinfo.io/json",
+                        "https://api.ipify.org?format=json"
                     };
-                    using var proc = System.Diagnostics.Process.Start(psi);
-                    if (proc == null)
-                        return new { ok = false, message = "Could not run curl.exe for proxy test." };
-                    var stdout = await proc.StandardOutput.ReadToEndAsync();
-                    var stderr = await proc.StandardError.ReadToEndAsync();
-                    await proc.WaitForExitAsync();
-
-                    if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
+                    string lastErr = "";
+                    foreach (var ep in endpoints)
                     {
-                        var wgLog = isWg && tempBridge != null ? tempBridge.GetBridgeLog(tempId) : "";
-                        var detail = BuildSpecificProxyFailureMessage(stderr, wgLog);
-                        return new { ok = false, message = detail };
-                    }
-
-                    using var doc = JsonDocument.Parse(stdout);
-                    var r = doc.RootElement;
-                    if (r.TryGetProperty("status", out var st) && st.GetString() == "success")
-                    {
-                        var ip = r.TryGetProperty("query", out var ipEl) ? ipEl.GetString() ?? "" : "";
-                        var country = r.TryGetProperty("country", out var cEl) ? cEl.GetString() ?? "" : "";
-                        var cc = r.TryGetProperty("countryCode", out var ccEl) ? ccEl.GetString() ?? "" : "";
-                        var city = r.TryGetProperty("city", out var ctEl) ? ctEl.GetString() ?? "" : "";
-                        var isp = r.TryGetProperty("isp", out var ispEl) ? ispEl.GetString() ?? "" : "";
-                        return new
+                        var psi = new System.Diagnostics.ProcessStartInfo
                         {
-                            ok = true,
-                            ip,
-                            country,
-                            countryCode = cc,
-                            city,
-                            isp,
-                            message = $"{ip} · {country}{(string.IsNullOrWhiteSpace(city) ? "" : ", " + city)}"
+                            FileName = "curl.exe",
+                            Arguments = $"-sS --max-time 12 {curlProxyArg} {ep}",
+                            RedirectStandardOutput = true,
+                            RedirectStandardError = true,
+                            UseShellExecute = false,
+                            CreateNoWindow = true
                         };
+                        using var proc = System.Diagnostics.Process.Start(psi);
+                        if (proc == null) continue;
+                        var stdout = await proc.StandardOutput.ReadToEndAsync();
+                        var stderr = await proc.StandardError.ReadToEndAsync();
+                        await proc.WaitForExitAsync();
+
+                        if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
+                        {
+                            lastErr = stderr;
+                            continue;
+                        }
+                        try
+                        {
+                            using var doc = JsonDocument.Parse(stdout);
+                            var r = doc.RootElement;
+                            if (r.TryGetProperty("status", out var st) && st.GetString() == "success")
+                            {
+                                var ip = r.TryGetProperty("query", out var ipEl) ? ipEl.GetString() ?? "" : "";
+                                var country = r.TryGetProperty("country", out var cEl) ? cEl.GetString() ?? "" : "";
+                                var cc = r.TryGetProperty("countryCode", out var ccEl) ? ccEl.GetString() ?? "" : "";
+                                var city = r.TryGetProperty("city", out var ctEl) ? ctEl.GetString() ?? "" : "";
+                                var isp = r.TryGetProperty("isp", out var ispEl) ? ispEl.GetString() ?? "" : "";
+                                return new { ok = true, ip, country, countryCode = cc, city, isp, message = $"{ip} · {country}{(string.IsNullOrWhiteSpace(city) ? "" : ", " + city)}" };
+                            }
+                            if (r.TryGetProperty("ip", out var ipOnlyEl))
+                            {
+                                var ip = ipOnlyEl.GetString() ?? "";
+                                var cc = r.TryGetProperty("country", out var ccEl) ? ccEl.GetString() ?? "" : "";
+                                var city = r.TryGetProperty("city", out var ctEl) ? ctEl.GetString() ?? "" : "";
+                                var loc = string.IsNullOrWhiteSpace(cc) ? "Connected" : (string.IsNullOrWhiteSpace(city) ? cc : $"{cc}, {city}");
+                                return new { ok = true, ip, country = cc, countryCode = cc, city, isp = "", message = $"{ip} · {loc}" };
+                            }
+                        }
+                        catch { }
                     }
-                    var msg = r.TryGetProperty("message", out var mEl) ? mEl.GetString() : "Proxy test failed.";
-                    return new { ok = false, message = msg };
+                    var wgLog = isWg && tempBridge != null ? tempBridge.GetBridgeLog(tempId) : "";
+                    return new { ok = false, message = BuildSpecificProxyFailureMessage(lastErr, wgLog) };
                 }
                 catch (Exception ex)
                 {
