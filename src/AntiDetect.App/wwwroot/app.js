@@ -1714,7 +1714,24 @@
 
   $("pProxyId")?.addEventListener("change", () => {
     const pxId = $("pProxyId").value;
-    if (!pxId) return;
+    if (!pxId) {
+      const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || state.settings.defaultTimezone || "Asia/Karachi";
+      const tzEl = $("pTimezone");
+      if (tzEl) {
+        tzEl.value = localTz;
+        tzEl.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      const pCountryEl = $("pCountry");
+      if (pCountryEl && localTz.toLowerCase().includes("karachi")) {
+        pCountryEl.value = "PK";
+        pCountryEl.dispatchEvent(new Event("change", { bubbles: true }));
+      } else if (pCountryEl && localTz.toLowerCase().includes("london")) {
+        pCountryEl.value = "GB";
+        pCountryEl.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      toast(`Reset to local timezone (${localTz})${pCountryEl ? " & Country (" + pCountryEl.value + ")" : ""}`, "info");
+      return;
+    }
     const px = state.proxies.find((x) => x.id === pxId);
     if (!px || !px.country) return;
     const code = String(px.country).trim().toUpperCase();
