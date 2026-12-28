@@ -13,6 +13,7 @@ public sealed class VpsRelayStatus
     public string RealityShortId { get; set; } = "";
     public string RealitySni { get; set; } = "www.microsoft.com";
     public string DirectUuid { get; set; } = "";
+    public string SubscriptionUrl { get; set; } = "";
     public int TunnelsCount { get; set; }
     public Dictionary<string, string> TunnelUuids { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string Error { get; set; } = "";
@@ -51,6 +52,7 @@ public sealed class VpsRelayClient
                 RealityShortId = r.TryGetProperty("realityShortId", out var sidEl) ? sidEl.GetString() ?? "" : "",
                 RealitySni = r.TryGetProperty("realitySni", out var sniEl) ? sniEl.GetString() ?? "www.microsoft.com" : "www.microsoft.com",
                 DirectUuid = r.TryGetProperty("directUuid", out var duEl) ? duEl.GetString() ?? "" : "",
+                SubscriptionUrl = r.TryGetProperty("subscriptionUrl", out var subEl) ? subEl.GetString() ?? "" : "",
                 TunnelsCount = r.TryGetProperty("tunnelsCount", out var tcEl) ? tcEl.GetInt32() : 0
             };
             if (r.TryGetProperty("tunnels", out var tObj) && tObj.ValueKind == JsonValueKind.Object)

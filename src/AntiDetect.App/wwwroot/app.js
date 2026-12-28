@@ -2343,6 +2343,23 @@
   $("btnCloseProxyQr")?.addEventListener("click", closeProxyQrModal);
   $("btnDoneProxyQr")?.addEventListener("click", closeProxyQrModal);
   $("proxyQrModal")?.addEventListener("click", (e) => { if (e.target === $("proxyQrModal")) closeProxyQrModal(); });
+  $("btnAllCountriesQr")?.addEventListener("click", async (e) => {
+    await withBtnSpinner(e.currentTarget, "Generating...", async () => {
+      try {
+        const r = await callHost("getAllProxiesSubQr");
+        if (r && r.ok) {
+          if ($("proxyQrTitle")) $("proxyQrTitle").textContent = `All Countries Subscription (${r.count} locations)`;
+          if ($("proxyQrImg")) $("proxyQrImg").src = r.qrDataUri;
+          if ($("proxyQrUri")) $("proxyQrUri").value = r.vlessUri || "";
+          const m = $("proxyQrModal");
+          if (m) { m.style.display = "flex"; requestAnimationFrame(() => m.classList.add("is-open")); }
+        }
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+  });
+
   $("btnCopyProxyVless")?.addEventListener("click", async () => {
     const val = $("proxyQrUri")?.value || "";
     if (!val) return;

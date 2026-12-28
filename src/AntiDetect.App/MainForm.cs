@@ -570,6 +570,23 @@ public sealed class MainForm : Form
                 return new { running = false, syncedCookies };
             }
 
+            case "getAllProxiesSubQr":
+            {
+                var appSettings = _storage.LoadSettings();
+                if (!appSettings.UseVpsRelay || !VpsRelayClient.IsConfigured(appSettings.VpsRelayUrl, appSettings.VpsRelayToken))
+                    throw new InvalidOperationException("Enable VPS Relay in Settings first.");
+
+                var st = await _relayClient.GetStatusAsync(appSettings.VpsRelayUrl, appSettings.VpsRelayToken);
+                if (!st.Ok || string.IsNullOrWhiteSpace(st.SubscriptionUrl))
+                    throw new InvalidOperationException(st.Error ?? "Could not get subscription link from VPS.");
+
+                using var generator = new QRCoder.QRCodeGenerator();
+                using var data = generator.CreateQrCode(st.SubscriptionUrl, QRCoder.QRCodeGenerator.ECCLevel.M);
+                using var qr = new QRCoder.PngByteQRCode(data);
+                var qrDataUri = "data:image/png;base64," + Convert.ToBase64String(qr.GetGraphic(8));
+                return new { ok = true, qrDataUri, vlessUri = st.SubscriptionUrl, count = st.TunnelsCount + 1 };
+            }
+
             case "getProxyQr":
             {
                 var id = payload.GetProperty("id").GetString() ?? "";
