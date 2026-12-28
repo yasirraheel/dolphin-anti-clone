@@ -113,23 +113,11 @@ public sealed class XrayBridgeService
                         protocol = "vless",
                         settings = new
                         {
-                            vnext = new[]
-                            {
-                                new
-                                {
-                                    address = host.Trim(),
-                                    port = serverPort,
-                                    users = new[]
-                                    {
-                                        new
-                                        {
-                                            id = uuid.Trim(),
-                                            encryption = "none",
-                                            flow = "xtls-rprx-vision"
-                                        }
-                                    }
-                                }
-                            }
+                            address = host.Trim(),
+                            port = serverPort,
+                            id = uuid.Trim(),
+                            encryption = "none",
+                            flow = "xtls-rprx-vision"
                         },
                         streamSettings = new
                         {
