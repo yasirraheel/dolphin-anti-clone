@@ -46,9 +46,9 @@ public sealed class ExtensionService
         var extId = ExtractExtensionId(urlOrId)
                     ?? throw new InvalidOperationException("Invalid Chrome Web Store URL or extension ID (expected 32-character ID).");
 
-        var crxUrl = $"https://clients2.google.com/service/update2/crx?response=redirect&prodversion=134.0.6998.89&acceptformat=crx2,crx3&x=id%3D{extId}%26uc";
+        var crxUrl = $"https://clients2.google.com/service/update2/crx?response=redirect&os=win&arch=x64&os_arch=x86_64&nacl_arch=x86-64&prod=chromecrx&prodchannel=stable&prodversion=145.0.0.0&acceptformat=crx2,crx3&x=id%3D{extId}%26uc";
         using var req = new HttpRequestMessage(HttpMethod.Get, crxUrl);
-        req.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36");
+        req.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36");
         using var resp = await _http.SendAsync(req);
         if (!resp.IsSuccessStatusCode)
             throw new InvalidOperationException($"Google Web Store returned HTTP {(int)resp.StatusCode}. Try loading the .crx / .zip file manually.");
