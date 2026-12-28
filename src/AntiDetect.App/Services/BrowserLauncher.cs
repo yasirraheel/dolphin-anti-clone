@@ -15,6 +15,8 @@ public sealed class BrowserLauncher
     private readonly StorageService _storage;
     private readonly CdpInjectorService _cdpInjector;
     private readonly WireGuardBridgeService _wgBridge;
+    private readonly XrayBridgeService _xrayBridge;
+    private readonly VpsRelayClient _relayClient = new();
     private readonly ConcurrentDictionary<string, Process> _running = new();
 
     public event Action<string, bool>? ProfileStateChanged;
@@ -24,6 +26,7 @@ public sealed class BrowserLauncher
         _storage = storage;
         _cdpInjector = cdpInjector;
         _wgBridge = new WireGuardBridgeService(storage);
+        _xrayBridge = new XrayBridgeService(storage);
     }
 
     public string ResolveEnginePath(AppSettings settings)
@@ -126,10 +129,32 @@ public sealed class BrowserLauncher
         var proxyServer = "";
         if (isWireGuard)
         {
-            var (wgOk, localSocksUrl, wgErr) = _wgBridge.StartBridge(profile.Id, proxy!.WireGuardConfig);
-            if (!wgOk)
-                return (false, wgErr, 0);
-            proxyServer = localSocksUrl;
+            if (settings.UseVpsRelay && VpsRelayClient.IsConfigured(settings.VpsRelayUrl, settings.VpsRelayToken))
+            {
+                // 100% DPI-proof VPS Relay: sync .conf to VPS wireproxy, connect local Xray via VLESS+Reality (TCP 8443)
+                var syncRes = _relayClient.SyncTunnelAsync(
+                    settings.VpsRelayUrl, settings.VpsRelayToken,
+                    proxy!.Id, proxy.WireGuardConfig, proxy.Name, proxy.Country).GetAwaiter().GetResult();
+                if (!syncRes.ok)
+                    return (false, $"VPS Relay sync failed: {syncRes.error}", 0);
+
+                var st = _relayClient.GetStatusAsync(settings.VpsRelayUrl, settings.VpsRelayToken).GetAwaiter().GetResult();
+                if (!st.Ok)
+                    return (false, $"VPS Relay status failed: {st.Error}", 0);
+
+                var (xOk, localSocksUrl, xErr) = _xrayBridge.StartVlessBridge(
+                    profile.Id, st.Host, st.XrayPort, syncRes.uuid, st.RealityPublicKey, st.RealityShortId, st.RealitySni);
+                if (!xOk)
+                    return (false, xErr, 0);
+                proxyServer = localSocksUrl;
+            }
+            else
+            {
+                var (wgOk, localSocksUrl, wgErr) = _wgBridge.StartBridge(profile.Id, proxy!.WireGuardConfig);
+                if (!wgOk)
+                    return (false, wgErr, 0);
+                proxyServer = localSocksUrl;
+            }
         }
         else
         {
@@ -195,6 +220,7 @@ public sealed class BrowserLauncher
     {
         _cdpInjector.StopWatching(profileId);
         _wgBridge.StopBridge(profileId);
+        _xrayBridge.StopBridge(profileId);
         if (!_running.TryRemove(profileId, out var proc))
             return false;
 
@@ -221,6 +247,7 @@ public sealed class BrowserLauncher
         foreach (var id in _running.Keys.ToList())
             Stop(id);
         _wgBridge.StopAll();
+        _xrayBridge.StopAll();
     }
 
     /// <summary>

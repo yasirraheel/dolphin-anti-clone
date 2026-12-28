@@ -40,4 +40,14 @@ public sealed class AppSettings
     // Optional proxy/WireGuard tunnel used ONLY for ProfileVault's own API/sync traffic (never touches Windows VPN/proxy)
     [JsonPropertyName("appProxyId")]
     public string? AppProxyId { get; set; }
+
+    // VPS Relay (Xray VLESS+Reality + remote wireproxy) — bypasses ISP DPI completely for all Surfshark .conf proxies
+    [JsonPropertyName("useVpsRelay")]
+    public bool UseVpsRelay { get; set; } = false;
+
+    [JsonPropertyName("vpsRelayUrl")]
+    public string VpsRelayUrl { get; set; } = "";
+
+    [JsonPropertyName("vpsRelayToken")]
+    public string VpsRelayToken { get; set; } = "";
 }

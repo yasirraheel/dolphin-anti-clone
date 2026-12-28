@@ -19,6 +19,7 @@ public sealed class MainForm : Form
     private readonly CdpInjectorService _cdpInjector;
     private readonly CloudSyncService _cloudSync;
     private readonly WireGuardBridgeService _appProxyBridge;
+    private readonly VpsRelayClient _relayClient = new();
     private readonly WebView2 _webView;
     private string _appProxyStatus = "Direct (no proxy)";
 
@@ -553,6 +554,19 @@ public sealed class MainForm : Form
                          ?? throw new InvalidOperationException("Proxy not found.");
 
                 var isWg = string.Equals(px.Protocol, "wireguard", StringComparison.OrdinalIgnoreCase);
+                var appSettings = _storage.LoadSettings();
+                if (isWg && appSettings.UseVpsRelay && VpsRelayClient.IsConfigured(appSettings.VpsRelayUrl, appSettings.VpsRelayToken))
+                {
+                    // Test directly through VPS Relay (zero ISP UDP 51820 interference!)
+                    var syncRes = await _relayClient.SyncTunnelAsync(
+                        appSettings.VpsRelayUrl, appSettings.VpsRelayToken,
+                        px.Id, px.WireGuardConfig, px.Name, px.Country);
+                    if (!syncRes.ok)
+                        return new { ok = false, message = $"VPS Relay sync failed: {syncRes.error}" };
+                    var tRes = await _relayClient.TestTunnelAsync(appSettings.VpsRelayUrl, appSettings.VpsRelayToken, px.Id);
+                    return new { ok = tRes.ok, ip = tRes.ip, country = tRes.country, city = tRes.city, message = tRes.message };
+                }
+
                 WireGuardBridgeService? tempBridge = null;
                 var tempId = "test-" + Guid.NewGuid().ToString("N")[..8];
                 try
@@ -673,6 +687,20 @@ public sealed class MainForm : Form
                     proxies.Insert(0, incoming);
                 }
                 _storage.SaveProxies(proxies);
+                var relaySettings = _storage.LoadSettings();
+                if (string.Equals(incoming.Protocol, "wireguard", StringComparison.OrdinalIgnoreCase) &&
+                    relaySettings.UseVpsRelay &&
+                    VpsRelayClient.IsConfigured(relaySettings.VpsRelayUrl, relaySettings.VpsRelayToken) &&
+                    !string.IsNullOrWhiteSpace(incoming.WireGuardConfig))
+                {
+                    try
+                    {
+                        await _relayClient.SyncTunnelAsync(
+                            relaySettings.VpsRelayUrl, relaySettings.VpsRelayToken,
+                            incoming.Id, incoming.WireGuardConfig, incoming.Name, incoming.Country);
+                    }
+                    catch { }
+                }
                 if (_cloudSync.IsAuthenticated)
                 {
                     try { await _cloudSync.PushProxyAsync(incoming); } catch { }
@@ -689,6 +717,11 @@ public sealed class MainForm : Form
                     throw new InvalidOperationException("Shared admin proxies cannot be deleted.");
                 var proxies = currentProxies.Where(p => p.Id != id).ToList();
                 _storage.SaveProxies(proxies);
+                var delRelaySettings = _storage.LoadSettings();
+                if (delRelaySettings.UseVpsRelay && VpsRelayClient.IsConfigured(delRelaySettings.VpsRelayUrl, delRelaySettings.VpsRelayToken))
+                {
+                    try { await _relayClient.DeleteTunnelAsync(delRelaySettings.VpsRelayUrl, delRelaySettings.VpsRelayToken, id); } catch { }
+                }
                 if (_cloudSync.IsAuthenticated)
                 {
                     try { await _cloudSync.DeleteProxyRemoteAsync(id); } catch { }
@@ -1388,6 +1421,20 @@ public sealed class MainForm : Form
         var isWg = string.IsNullOrWhiteSpace(proxyOverride) &&
                    px != null &&
                    string.Equals(px.Protocol, "wireguard", StringComparison.OrdinalIgnoreCase);
+
+        // When VPS Relay is active, verify the tunnel directly on the VPS (instant & DPI-proof!)
+        var appSettings = _storage.LoadSettings();
+        if (isWg && appSettings.UseVpsRelay && VpsRelayClient.IsConfigured(appSettings.VpsRelayUrl, appSettings.VpsRelayToken))
+        {
+            var syncRes = await _relayClient.SyncTunnelAsync(
+                appSettings.VpsRelayUrl, appSettings.VpsRelayToken,
+                px!.Id, px.WireGuardConfig, px.Name, px.Country);
+            if (!syncRes.ok)
+                return (false, $"VPS Relay sync failed: {syncRes.error}");
+            var tRes = await _relayClient.TestTunnelAsync(appSettings.VpsRelayUrl, appSettings.VpsRelayToken, px.Id);
+            return (tRes.ok, tRes.message);
+        }
+
         WireGuardBridgeService? tempBridge = null;
         var tempId = "pre-" + Guid.NewGuid().ToString("N")[..8];
         try

@@ -680,6 +680,9 @@
     $("sAllowedUrls").value = Array.isArray(s.allowedUrls) ? s.allowedUrls.join("\n") : "";
     $("sBlockedUrls").value = Array.isArray(s.blockedUrls) ? s.blockedUrls.join("\n") : "";
     $("storageRootText").textContent = state.storageRoot || "";
+    if ($("sUseVpsRelay")) $("sUseVpsRelay").checked = !!s.useVpsRelay;
+    if ($("sVpsRelayUrl")) $("sVpsRelayUrl").value = s.vpsRelayUrl || "";
+    if ($("sVpsRelayToken")) $("sVpsRelayToken").value = s.vpsRelayToken || "";
     const apSel = $("sAppProxyId");
     if (apSel) {
       apSel.innerHTML = `<option value="">Direct (No Proxy — Normal Internet)</option>` +
@@ -2401,7 +2404,10 @@
       enableCdpPort: $("sEnableCdp").checked,
       manifestUrl: $("sManifestUrl").value.trim(),
       autoCheckUpdates: $("sAutoCheckUpdates").checked,
-      appProxyId: newAppProxyId
+      appProxyId: newAppProxyId,
+      useVpsRelay: $("sUseVpsRelay") ? $("sUseVpsRelay").checked : !!state.settings.useVpsRelay,
+      vpsRelayUrl: $("sVpsRelayUrl") ? $("sVpsRelayUrl").value.trim() : (state.settings.vpsRelayUrl || ""),
+      vpsRelayToken: $("sVpsRelayToken") ? $("sVpsRelayToken").value.trim() : (state.settings.vpsRelayToken || "")
     };
     if (proxyWillChange) {
       setAppProxyBadge("connecting", newAppProxyId ? "Connecting to selected proxy..." : "Switching to Direct...");
