@@ -32,7 +32,7 @@ public sealed class AppSettings
     public bool BlockExtensions { get; set; } = false;
 
     [JsonPropertyName("blockedUrls")]
-    public List<string> BlockedUrls { get; set; } = new() { "chrome://extensions", "chrome://extensions/*" };
+    public List<string> BlockedUrls { get; set; } = new();
 
     [JsonPropertyName("allowedUrls")]
     public List<string> AllowedUrls { get; set; } = new();
