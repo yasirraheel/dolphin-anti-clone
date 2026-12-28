@@ -570,6 +570,36 @@ public sealed class MainForm : Form
                 return new { running = false, syncedCookies };
             }
 
+            case "getProxyQr":
+            {
+                var id = payload.GetProperty("id").GetString() ?? "";
+                var px = _storage.LoadProxies().FirstOrDefault(p => p.Id == id)
+                         ?? throw new InvalidOperationException("Proxy not found.");
+                var appSettings = _storage.LoadSettings();
+                if (!appSettings.UseVpsRelay || !VpsRelayClient.IsConfigured(appSettings.VpsRelayUrl, appSettings.VpsRelayToken))
+                    throw new InvalidOperationException("Enable VPS Relay in Settings first to generate mobile QR codes.");
+                if (!string.Equals(px.Protocol, "wireguard", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Mobile QR code is available for Surfshark/WireGuard tunnels synced to VPS Relay.");
+
+                var syncRes = await _relayClient.SyncTunnelAsync(
+                    appSettings.VpsRelayUrl, appSettings.VpsRelayToken,
+                    px.Id, px.WireGuardConfig, px.Name, px.Country);
+                if (!syncRes.ok)
+                    throw new InvalidOperationException($"VPS Relay sync failed: {syncRes.error}");
+
+                var st = await _relayClient.GetStatusAsync(appSettings.VpsRelayUrl, appSettings.VpsRelayToken);
+                if (!st.Ok)
+                    throw new InvalidOperationException($"VPS Relay status failed: {st.Error}");
+
+                var label = Uri.EscapeDataString($"PV-{(string.IsNullOrWhiteSpace(px.Name) ? px.Country : px.Name)}");
+                var vlessUri = $"vless://{syncRes.uuid}@{st.Host}:{st.XrayPort}?encryption=none&flow=xtls-rprx-vision&security=reality&sni={st.RealitySni}&fp=chrome&pbk={st.RealityPublicKey}&sid={st.RealityShortId}&type=tcp#{label}";
+                using var generator = new QRCoder.QRCodeGenerator();
+                using var data = generator.CreateQrCode(vlessUri, QRCoder.QRCodeGenerator.ECCLevel.M);
+                using var qr = new QRCoder.PngByteQRCode(data);
+                var qrDataUri = "data:image/png;base64," + Convert.ToBase64String(qr.GetGraphic(8));
+                return new { ok = true, qrDataUri, vlessUri, name = px.Name, country = px.Country };
+            }
+
             case "testProxy":
             {
                 var id = payload.GetProperty("id").GetString() ?? "";

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ProfileVault</title>
-  <link rel="stylesheet" href="styles.css?v=1.0.67" />
+  <link rel="stylesheet" href="styles.css?v=1.0.68" />
 </head>
 <body class="app-booting">
   <!-- MANDATORY FULL-SCREEN GATE 1: FIRST-RUN ENGINE SETUP -->
@@ -964,7 +964,31 @@
     </div>
   </div>
 
+  <!-- Mobile VPN QR Code Modal (v2rayNG / Hiddify) -->
+  <div class="modal-backdrop" id="proxyQrModal" style="display:none;justify-content:center;align-items:center;z-index:610;">
+    <div class="modal-card" style="width:420px;max-width:92vw;">
+      <div class="drawer-header">
+        <h2 id="proxyQrTitle">Mobile VPN QR Code</h2>
+        <button class="icon-btn" id="btnCloseProxyQr">&times;</button>
+      </div>
+      <div class="drawer-body" style="display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;">
+        <div style="background:#fff;padding:12px;border-radius:12px;display:inline-flex;">
+          <img id="proxyQrImg" alt="vless QR Code" style="width:240px;height:240px;display:block;" />
+        </div>
+        <div class="muted" style="font-size:12.5px;line-height:1.5;">
+          Open <strong>v2rayNG</strong> (or <strong>Hiddify</strong>) on your phone &rarr; <strong>Scan QR Code</strong>.<br/>
+          Connects 24/7 directly to your VPS (<strong>works even when your laptop is OFF!</strong>).
+        </div>
+        <input type="text" id="proxyQrUri" readonly style="font-family:Consolas,monospace;font-size:11.5px;width:100%;" />
+      </div>
+      <div class="drawer-footer">
+        <button class="btn btn-outline" id="btnCopyProxyVless">Copy vless://</button>
+        <button class="btn btn-primary" id="btnDoneProxyQr">Done</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-container" id="toastContainer"></div>
-  <script src="app.js?v=1.0.67"></script>
+  <script src="app.js?v=1.0.68"></script>
 </body>
 </html>

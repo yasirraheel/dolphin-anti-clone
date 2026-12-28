@@ -373,6 +373,7 @@
         <td class="col-actions">
           <div class="px-row-actions">
             <button class="btn btn-sm btn-primary" data-px-test="${escapeHtml(px.id)}">Test</button>
+            ${isWg ? `<button class="btn btn-sm btn-outline" data-px-qr="${escapeHtml(px.id)}" title="Mobile VPN QR Code (v2rayNG / Hiddify)">QR</button>` : ''}
             ${isOwner ? `<button class="btn btn-sm btn-outline" data-px-edit="${escapeHtml(px.id)}">Edit</button>
             <button class="btn btn-sm btn-danger" data-px-delete="${escapeHtml(px.id)}">Delete</button>` : ''}
           </div>
@@ -2268,6 +2269,25 @@
   });
 
   $("proxiesTbody").addEventListener("click", async (e) => {
+    const qrBtn = e.target.closest("button[data-px-qr]");
+    if (qrBtn) {
+      const qrId = qrBtn.dataset.pxQr;
+      await withBtnSpinner(qrBtn, "...", async () => {
+        try {
+          const r = await callHost("getProxyQr", { id: qrId });
+          if (r && r.ok) {
+            if ($("proxyQrTitle")) $("proxyQrTitle").textContent = `Mobile VPN QR — ${r.name || r.country || "Tunnel"}`;
+            if ($("proxyQrImg")) $("proxyQrImg").src = r.qrDataUri;
+            if ($("proxyQrUri")) $("proxyQrUri").value = r.vlessUri || "";
+            const m = $("proxyQrModal");
+            if (m) { m.style.display = "flex"; requestAnimationFrame(() => m.classList.add("is-open")); }
+          }
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+      return;
+    }
     const testBtn = e.target.closest("button[data-px-test]");
     if (testBtn) {
       const testId = testBtn.dataset.pxTest;
@@ -2312,6 +2332,22 @@
     state.proxies = res.proxies;
     renderProxies();
     renderProfiles();
+  });
+
+  function closeProxyQrModal() {
+    const m = $("proxyQrModal");
+    if (!m) return;
+    m.classList.remove("is-open");
+    setTimeout(() => { if (!m.classList.contains("is-open")) m.style.display = "none"; }, 220);
+  }
+  $("btnCloseProxyQr")?.addEventListener("click", closeProxyQrModal);
+  $("btnDoneProxyQr")?.addEventListener("click", closeProxyQrModal);
+  $("proxyQrModal")?.addEventListener("click", (e) => { if (e.target === $("proxyQrModal")) closeProxyQrModal(); });
+  $("btnCopyProxyVless")?.addEventListener("click", async () => {
+    const val = $("proxyQrUri")?.value || "";
+    if (!val) return;
+    await navigator.clipboard.writeText(val);
+    toast("vless:// link copied!", "success");
   });
 
   // Settings
