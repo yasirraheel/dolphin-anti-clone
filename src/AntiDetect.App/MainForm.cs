@@ -479,7 +479,31 @@ public sealed class MainForm : Form
                 }
                 catch { }
 
-                var (ok, message, debugPort) = _launcher.Launch(profile, proxy, appSettings);
+                // Pre-fetch VPS Relay info & ensure xray.exe asynchronously (prevents UI thread deadlock!)
+                (string host, int port, string uuid, string publicKey, string shortId, string sni)? vpsRelayInfo = null;
+                var launchIsWg = string.IsNullOrWhiteSpace(profile.ProxyOverride) &&
+                                 proxy != null &&
+                                 string.Equals(proxy.Protocol, "wireguard", StringComparison.OrdinalIgnoreCase);
+                if (launchIsWg && appSettings.UseVpsRelay && VpsRelayClient.IsConfigured(appSettings.VpsRelayUrl, appSettings.VpsRelayToken))
+                {
+                    var xReady = await _launcher.EnsureXrayReadyAsync();
+                    if (!xReady.ok)
+                        throw new InvalidOperationException(xReady.message);
+
+                    var syncRes = await _relayClient.SyncTunnelAsync(
+                        appSettings.VpsRelayUrl, appSettings.VpsRelayToken,
+                        proxy!.Id, proxy.WireGuardConfig, proxy.Name, proxy.Country);
+                    if (!syncRes.ok)
+                        throw new InvalidOperationException($"VPS Relay sync failed: {syncRes.error}");
+
+                    var st = await _relayClient.GetStatusAsync(appSettings.VpsRelayUrl, appSettings.VpsRelayToken);
+                    if (!st.Ok)
+                        throw new InvalidOperationException($"VPS Relay status failed: {st.Error}");
+
+                    vpsRelayInfo = (st.Host, st.XrayPort, syncRes.uuid, st.RealityPublicKey, st.RealityShortId, st.RealitySni);
+                }
+
+                var (ok, message, debugPort) = _launcher.Launch(profile, proxy, appSettings, vpsRelayInfo);
                 if (!ok)
                     throw new InvalidOperationException(message);
 

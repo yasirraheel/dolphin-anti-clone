@@ -74,7 +74,13 @@ public sealed class BrowserLauncher
         return active;
     }
 
-    public (bool ok, string message, int debugPort) Launch(BrowserProfile profile, ProxyConfig? proxy, AppSettings settings)
+    public Task<(bool ok, string message)> EnsureXrayReadyAsync() => _xrayBridge.EnsureXrayAsync();
+
+    public (bool ok, string message, int debugPort) Launch(
+        BrowserProfile profile,
+        ProxyConfig? proxy,
+        AppSettings settings,
+        (string host, int port, string uuid, string publicKey, string shortId, string sni)? vpsRelayInfo = null)
     {
         if (IsRunning(profile.Id))
             return (true, "Profile is already running.", profile.DebugPort);
@@ -129,24 +135,18 @@ public sealed class BrowserLauncher
         var proxyServer = "";
         if (isWireGuard)
         {
-            if (settings.UseVpsRelay && VpsRelayClient.IsConfigured(settings.VpsRelayUrl, settings.VpsRelayToken))
+            if (vpsRelayInfo.HasValue)
             {
-                // 100% DPI-proof VPS Relay: sync .conf to VPS wireproxy, connect local Xray via VLESS+Reality (TCP 8443)
-                var syncRes = _relayClient.SyncTunnelAsync(
-                    settings.VpsRelayUrl, settings.VpsRelayToken,
-                    proxy!.Id, proxy.WireGuardConfig, proxy.Name, proxy.Country).GetAwaiter().GetResult();
-                if (!syncRes.ok)
-                    return (false, $"VPS Relay sync failed: {syncRes.error}", 0);
-
-                var st = _relayClient.GetStatusAsync(settings.VpsRelayUrl, settings.VpsRelayToken).GetAwaiter().GetResult();
-                if (!st.Ok)
-                    return (false, $"VPS Relay status failed: {st.Error}", 0);
-
+                var info = vpsRelayInfo.Value;
                 var (xOk, localSocksUrl, xErr) = _xrayBridge.StartVlessBridge(
-                    profile.Id, st.Host, st.XrayPort, syncRes.uuid, st.RealityPublicKey, st.RealityShortId, st.RealitySni);
+                    profile.Id, info.host, info.port, info.uuid, info.publicKey, info.shortId, info.sni);
                 if (!xOk)
                     return (false, xErr, 0);
                 proxyServer = localSocksUrl;
+            }
+            else if (settings.UseVpsRelay && VpsRelayClient.IsConfigured(settings.VpsRelayUrl, settings.VpsRelayToken))
+            {
+                return (false, "VPS Relay info missing for launch. Please try again.", 0);
             }
             else
             {
