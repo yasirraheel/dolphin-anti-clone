@@ -428,6 +428,8 @@
     if ($("pBackupCodes")) $("pBackupCodes").value = profile ? (profile.backupCodes || "") : "";
     currentSavedPasswords = profile && Array.isArray(profile.savedPasswords) ? profile.savedPasswords.map((x) => ({ ...x })) : [];
     renderSavedPasswordsList();
+    if ($("pExtUrl")) $("pExtUrl").value = "";
+    loadProfileExtensions(profile ? profile.id : "");
     startTotpPreviewTimer();
     $("pCookies").value = "";
     const modal = $("profileModal");
@@ -444,6 +446,76 @@
       if (!modal.classList.contains("is-open")) modal.style.display = "none";
     }, 240);
   }
+
+  // ---- One-Click Profile Extensions (Chrome Web Store URL / .crx / .zip) ----
+  function renderProfileExtensionsList(items) {
+    const el = $("pExtList");
+    if (!el) return;
+    if (!items || !items.length) {
+      el.innerHTML = '<div class="muted" style="font-size:12px;">No extensions installed on this profile yet.</div>';
+      return;
+    }
+    el.innerHTML = items.map((x) => `
+      <div class="pw-item" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div style="min-width:0;flex:1;">
+          <div style="font-weight:700;color:#fff;font-size:13px;">${escapeHtml(x.name || x.id)} ${x.version ? `<span class="muted" style="font-weight:500;">v${escapeHtml(x.version)}</span>` : ""}</div>
+          <div class="muted" style="font-size:11px;font-family:Consolas,monospace;">${escapeHtml(x.id)}</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-danger" style="height:28px!important;padding:0 10px!important;font-size:11.5px!important;" data-ext-del="${escapeHtml(x.id)}">Remove</button>
+      </div>
+    `).join("");
+  }
+
+  async function loadProfileExtensions(profileId) {
+    if (!profileId) { renderProfileExtensionsList([]); return; }
+    try {
+      const r = await callHost("listProfileExtensions", { profileId });
+      renderProfileExtensionsList(r.extensions || []);
+    } catch { renderProfileExtensionsList([]); }
+  }
+
+  $("btnInstallExtUrl")?.addEventListener("click", async (e) => {
+    const profileId = $("pId").value;
+    if (!profileId) { toast("Save the profile first, then install extensions.", "info"); return; }
+    const urlOrId = ($("pExtUrl")?.value || "").trim();
+    if (!urlOrId) { toast("Paste a Chrome Web Store URL or 32-character Extension ID.", "error"); return; }
+    await withBtnSpinner(e.currentTarget, "Installing...", async () => {
+      try {
+        const res = await callHost("installExtensionFromUrl", { profileId, urlOrId });
+        if (res.profiles) state.profiles = res.profiles;
+        $("pExtUrl").value = "";
+        renderProfileExtensionsList(res.extensions || []);
+        toast(res.message || "Extension installed!", "success");
+      } catch (err) { toast(err.message, "error"); }
+    });
+  });
+
+  $("btnInstallExtFile")?.addEventListener("click", async (e) => {
+    const profileId = $("pId").value;
+    if (!profileId) { toast("Save the profile first, then install extensions.", "info"); return; }
+    await withBtnSpinner(e.currentTarget, "Loading...", async () => {
+      try {
+        const res = await callHost("installExtensionFromFile", { profileId });
+        if (res && res.cancelled) return;
+        if (res.profiles) state.profiles = res.profiles;
+        renderProfileExtensionsList(res.extensions || []);
+        toast(res.message || "Extension installed!", "success");
+      } catch (err) { toast(err.message, "error"); }
+    });
+  });
+
+  $("pExtList")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-ext-del]");
+    if (!btn) return;
+    const profileId = $("pId").value;
+    const extId = btn.dataset.extDel;
+    try {
+      const res = await callHost("removeProfileExtension", { profileId, extId });
+      if (res.profiles) state.profiles = res.profiles;
+      renderProfileExtensionsList(res.extensions || []);
+      toast("Extension removed from profile", "info");
+    } catch (err) { toast(err.message, "error"); }
+  });
 
   // ---- Saved Browser Passwords (synced encrypted from Chromium Login Data) ----
   let currentSavedPasswords = [];
@@ -1699,6 +1771,7 @@
   });
 
   $("btnSaveProfile").addEventListener("click", async () => {
+    const existingProfile = $("pId").value ? state.profiles.find((x) => x.id === $("pId").value) : null;
     const profile = {
       id: $("pId").value || undefined,
       name: $("pName").value.trim() || "New Profile",
@@ -1721,7 +1794,8 @@
       backupCodes: $("pBackupCodes") ? $("pBackupCodes").value.trim() : "",
       profileBookmarks: $("pBookmarks") ? $("pBookmarks").value.trim() : "",
       purpose: $("pPurpose") ? $("pPurpose").value : "",
-      savedPasswords: currentSavedPasswords
+      savedPasswords: currentSavedPasswords,
+      installedExtensionIds: (existingProfile && Array.isArray(existingProfile.installedExtensionIds)) ? existingProfile.installedExtensionIds : []
     };
     await withBtnSpinner($("btnSaveProfile"), "Saving...", async () => {
       try {

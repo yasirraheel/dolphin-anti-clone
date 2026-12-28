@@ -143,6 +143,17 @@ public sealed class BrowserLauncher
             args.Add($"--proxy-server={proxyServer}");
         }
 
+        // Auto-load any one-click installed Chrome extensions for this profile
+        if (profile.InstalledExtensionIds != null && profile.InstalledExtensionIds.Count > 0)
+        {
+            var extSvc = new ExtensionService(_storage);
+            var extPaths = extSvc.ResolveExtensionPaths(profile.InstalledExtensionIds);
+            if (extPaths.Count > 0)
+            {
+                args.Add($"--load-extension={string.Join(",", extPaths)}");
+            }
+        }
+
         if (debugPort > 0)
             args.Add($"--remote-debugging-port={debugPort}");
 

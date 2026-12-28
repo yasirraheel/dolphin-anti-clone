@@ -1077,6 +1077,71 @@ public sealed class MainForm : Form
                 return new { json };
             }
 
+            case "listProfileExtensions":
+            {
+                var id = payload.GetProperty("profileId").GetString() ?? "";
+                var pObj = _storage.LoadProfiles().FirstOrDefault(p => p.Id == id);
+                var extSvc = new ExtensionService(_storage);
+                var items = extSvc.GetInstalledInfos(pObj?.InstalledExtensionIds);
+                return new { extensions = items };
+            }
+
+            case "installExtensionFromUrl":
+            {
+                var id = payload.GetProperty("profileId").GetString() ?? "";
+                var urlOrId = payload.GetProperty("urlOrId").GetString() ?? "";
+                var profiles = _storage.LoadProfiles();
+                var pObj = profiles.FirstOrDefault(p => p.Id == id)
+                           ?? throw new InvalidOperationException("Save the profile first before installing extensions.");
+                var extSvc = new ExtensionService(_storage);
+                var info = await extSvc.InstallFromWebStoreAsync(urlOrId);
+                pObj.InstalledExtensionIds ??= new List<string>();
+                if (!pObj.InstalledExtensionIds.Contains(info.Id, StringComparer.OrdinalIgnoreCase))
+                    pObj.InstalledExtensionIds.Add(info.Id);
+                _storage.SaveProfiles(profiles);
+                var items = extSvc.GetInstalledInfos(pObj.InstalledExtensionIds);
+                return new { ok = true, installed = info, extensions = items, profiles, message = $"Installed {info.Name} v{info.Version}! Restart browser if running." };
+            }
+
+            case "installExtensionFromFile":
+            {
+                var id = payload.GetProperty("profileId").GetString() ?? "";
+                var profiles = _storage.LoadProfiles();
+                var pObj = profiles.FirstOrDefault(p => p.Id == id)
+                           ?? throw new InvalidOperationException("Save the profile first before installing extensions.");
+                using var dlg = new OpenFileDialog
+                {
+                    Title = "Select Chrome Extension (.crx or .zip)",
+                    Filter = "Chrome Extension (*.crx;*.zip)|*.crx;*.zip|All Files (*.*)|*.*",
+                    CheckFileExists = true
+                };
+                if (dlg.ShowDialog(this) != DialogResult.OK)
+                    return new { cancelled = true };
+                var extSvc = new ExtensionService(_storage);
+                var info = extSvc.InstallFromFile(dlg.FileName);
+                pObj.InstalledExtensionIds ??= new List<string>();
+                if (!pObj.InstalledExtensionIds.Contains(info.Id, StringComparer.OrdinalIgnoreCase))
+                    pObj.InstalledExtensionIds.Add(info.Id);
+                _storage.SaveProfiles(profiles);
+                var items = extSvc.GetInstalledInfos(pObj.InstalledExtensionIds);
+                return new { ok = true, installed = info, extensions = items, profiles, message = $"Installed {info.Name} v{info.Version}! Restart browser if running." };
+            }
+
+            case "removeProfileExtension":
+            {
+                var id = payload.GetProperty("profileId").GetString() ?? "";
+                var extId = payload.GetProperty("extId").GetString() ?? "";
+                var profiles = _storage.LoadProfiles();
+                var pObj = profiles.FirstOrDefault(p => p.Id == id)
+                           ?? throw new InvalidOperationException("Profile not found.");
+                pObj.InstalledExtensionIds = (pObj.InstalledExtensionIds ?? new List<string>())
+                    .Where(x => !string.Equals(x, extId, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                _storage.SaveProfiles(profiles);
+                var extSvc = new ExtensionService(_storage);
+                return new { ok = true, extensions = extSvc.GetInstalledInfos(pObj.InstalledExtensionIds), profiles };
+            }
+
             case "browseWireGuardConf":
             {
                 using var dlg = new OpenFileDialog

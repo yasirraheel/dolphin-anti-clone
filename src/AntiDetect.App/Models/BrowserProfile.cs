@@ -154,6 +154,10 @@ public sealed class BrowserProfile
     // Passwords captured from Chromium's Login Data & synced AES-256-GCM encrypted in vaultCredsEncrypted
     [JsonPropertyName("savedPasswords")]
     public List<SavedPasswordItem> SavedPasswords { get; set; } = new();
+
+    // Unpacked Chrome extension IDs loaded automatically via --load-extension on launch
+    [JsonPropertyName("installedExtensionIds")]
+    public List<string> InstalledExtensionIds { get; set; } = new();
 }
 
 public sealed class SavedPasswordItem
