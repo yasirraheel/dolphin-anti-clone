@@ -96,7 +96,8 @@ public sealed class WireGuardBridgeService
 
             var port = AllocateFreePort();
             var cleanedConf = StripSocks5Section(rawConf.Trim());
-            var finalConf = cleanedConf + Environment.NewLine + Environment.NewLine +
+            var optimizedConf = OptimizeWireGuardConfig(cleanedConf);
+            var finalConf = optimizedConf + Environment.NewLine + Environment.NewLine +
                             "[Socks5]" + Environment.NewLine +
                             $"BindAddress = 127.0.0.1:{port}" + Environment.NewLine;
 
@@ -209,6 +210,119 @@ public sealed class WireGuardBridgeService
     {
         foreach (var id in _bridges.Keys.ToList())
             StopBridge(id);
+    }
+
+    /// <summary>
+    /// Auto-optimizes Surfshark/WireGuard .conf to prevent silent page-load stalls on Pakistani/NAT ISPs:
+    ///  1. Forces MTU = 1280 (fixes TLS packet fragmentation/hangs)
+    ///  2. Adds PersistentKeepalive = 25 (prevents NAT UDP timeout drops)
+    ///  3. Resolves Endpoint hostname via Cloudflare DoH (bypasses ISP DNS blocking)
+    /// </summary>
+    private static string OptimizeWireGuardConfig(string conf)
+    {
+        var lines = conf.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None).ToList();
+        var hasMtu = lines.Any(l => l.TrimStart().StartsWith("MTU", StringComparison.OrdinalIgnoreCase) && l.Contains('='));
+        var hasKeepalive = lines.Any(l => l.TrimStart().StartsWith("PersistentKeepalive", StringComparison.OrdinalIgnoreCase) && l.Contains('='));
+        var hasDns = lines.Any(l => l.TrimStart().StartsWith("DNS", StringComparison.OrdinalIgnoreCase) && l.Contains('='));
+
+        var output = new List<string>();
+        string section = "";
+        foreach (var rawLine in lines)
+        {
+            var trimmed = rawLine.Trim();
+            if (trimmed.StartsWith("[") && trimmed.EndsWith("]"))
+            {
+                // Flush missing defaults at the end of previous section
+                if (section == "interface")
+                {
+                    if (!hasMtu) { output.Add("MTU = 1280"); hasMtu = true; }
+                    if (!hasDns) { output.Add("DNS = 1.1.1.1, 8.8.8.8"); hasDns = true; }
+                }
+                else if (section == "peer")
+                {
+                    if (!hasKeepalive) { output.Add("PersistentKeepalive = 25"); hasKeepalive = true; }
+                }
+                section = trimmed.Trim('[', ']').Trim().ToLowerInvariant();
+                output.Add(rawLine);
+                continue;
+            }
+
+            // Replace Endpoint hostname with DoH-resolved IPv4 (fallback gracefully to original hostname)
+            if (section == "peer" && trimmed.StartsWith("Endpoint", StringComparison.OrdinalIgnoreCase) && trimmed.Contains('='))
+            {
+                var eqIdx = rawLine.IndexOf('=');
+                var epVal = rawLine[(eqIdx + 1)..].Trim();
+                var lastColon = epVal.LastIndexOf(':');
+                if (lastColon > 0)
+                {
+                    var host = epVal[..lastColon].Trim();
+                    var epPort = epVal[(lastColon + 1)..].Trim();
+                    if (!IPAddress.TryParse(host, out _))
+                    {
+                        var resolvedIp = ResolveViaDoH(host);
+                        if (!string.IsNullOrWhiteSpace(resolvedIp))
+                        {
+                            output.Add($"Endpoint = {resolvedIp}:{epPort}");
+                            continue;
+                        }
+                    }
+                }
+            }
+
+            // Clamp oversized MTU (> 1280) to avoid fragmentation stalls
+            if (section == "interface" && trimmed.StartsWith("MTU", StringComparison.OrdinalIgnoreCase) && trimmed.Contains('='))
+            {
+                var valStr = trimmed[(trimmed.IndexOf('=') + 1)..].Trim();
+                if (int.TryParse(valStr, out var mtu) && mtu > 1280)
+                {
+                    output.Add("MTU = 1280");
+                    continue;
+                }
+            }
+
+            output.Add(rawLine);
+        }
+
+        if (section == "interface")
+        {
+            if (!hasMtu) output.Add("MTU = 1280");
+            if (!hasDns) output.Add("DNS = 1.1.1.1, 8.8.8.8");
+        }
+        else if (section == "peer")
+        {
+            if (!hasKeepalive) output.Add("PersistentKeepalive = 25");
+        }
+
+        return string.Join(Environment.NewLine, output).TrimEnd();
+    }
+
+    private static string? ResolveViaDoH(string host)
+    {
+        try
+        {
+            using var doh = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://1.1.1.1/dns-query?name={Uri.EscapeDataString(host)}&type=A");
+            req.Headers.Accept.ParseAdd("application/dns-json");
+            using var resp = doh.Send(req);
+            if (!resp.IsSuccessStatusCode) return null;
+            using var stream = resp.Content.ReadAsStream();
+            using var doc = System.Text.Json.JsonDocument.Parse(stream);
+            if (doc.RootElement.TryGetProperty("Answer", out var ans) && ans.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (var a in ans.EnumerateArray())
+                {
+                    if (a.TryGetProperty("type", out var tEl) && tEl.GetInt32() == 1 &&
+                        a.TryGetProperty("data", out var dEl))
+                    {
+                        var ip = dEl.GetString();
+                        if (!string.IsNullOrWhiteSpace(ip) && IPAddress.TryParse(ip, out _))
+                            return ip;
+                    }
+                }
+            }
+        }
+        catch { }
+        return null;
     }
 
     private static string StripSocks5Section(string conf)
