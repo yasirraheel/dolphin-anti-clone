@@ -18,6 +18,7 @@
     settings: {},
     profiles: [],
     proxies: [],
+    proxyTestResults: {},
     runningIds: new Set(),
     selectedIds: new Set(),
     engineAvailable: false,
@@ -287,8 +288,21 @@
                   ${escapeHtml(getProxyLabel(p))}
                 </span>
                 ${p.proxyId ? `<button type="button" class="prof-px-test-btn" data-action="testProxy" data-id="${escapeHtml(p.id)}" data-px-id="${escapeHtml(p.proxyId)}" title="Test this profile's proxy">Test</button>` : ""}
+                ${p.proxyId ? (() => {
+                  const tr = state.proxyTestResults[p.proxyId];
+                  if (tr && tr.testing) return `<span class="prof-px-badge testing" data-px-badge="${escapeHtml(p.proxyId)}">Testing...</span>`;
+                  if (tr && tr.ok) return `<span class="prof-px-badge ok" data-px-badge="${escapeHtml(p.proxyId)}" title="${escapeHtml(tr.message)}">✓ Connected</span>`;
+                  if (tr && !tr.ok) return `<span class="prof-px-badge err" data-px-badge="${escapeHtml(p.proxyId)}" title="${escapeHtml(tr.message)}">✕ Failed</span>`;
+                  return `<span class="prof-px-badge" data-px-badge="${escapeHtml(p.proxyId)}" hidden></span>`;
+                })() : ""}
               </div>
-              <div class="px-live-status" id="profPxStatus-${escapeHtml(p.id)}"></div>
+              ${p.proxyId ? (() => {
+                const tr = state.proxyTestResults[p.proxyId];
+                if (tr && tr.testing) return `<div class="px-live-status" id="profPxStatus-${escapeHtml(p.id)}" data-px-status="${escapeHtml(p.proxyId)}">Checking live IP...</div>`;
+                if (tr && tr.ok) return `<div class="px-live-status ok" id="profPxStatus-${escapeHtml(p.id)}" data-px-status="${escapeHtml(p.proxyId)}">● ${escapeHtml(tr.message)}</div>`;
+                if (tr && !tr.ok) return `<div class="px-live-status err" id="profPxStatus-${escapeHtml(p.id)}" data-px-status="${escapeHtml(p.proxyId)}">✕ ${escapeHtml(tr.message)}</div>`;
+                return `<div class="px-live-status" id="profPxStatus-${escapeHtml(p.id)}" data-px-status="${escapeHtml(p.proxyId)}"></div>`;
+              })() : `<div class="px-live-status" id="profPxStatus-${escapeHtml(p.id)}"></div>`}
             </td>
             <td>${tagsHtml || '<span class="profile-sub">—</span>'}</td>
             <td class="notes-cell" title="${escapeHtml(p.notes)}">${escapeHtml(p.notes) || '<span class="profile-sub">—</span>'}</td>
@@ -1965,32 +1979,53 @@
         }
       } else if (action === "testProxy") {
         const pxId = btn.dataset.pxId;
-        const statusEl = $("profPxStatus-" + id);
-        if (!pxId) { toast("No saved proxy assigned to this profile", "info"); return; }
-        if (statusEl) { statusEl.textContent = "Testing..."; statusEl.className = "px-live-status"; }
+        if (!pxId) return;
+        const setInlineStatus = (tr) => {
+          state.proxyTestResults[pxId] = tr;
+          const esc = (window.CSS && CSS.escape) ? CSS.escape(pxId) : pxId.replace(/"/g, '\\"');
+          document.querySelectorAll(`[data-px-badge="${esc}"]`).forEach((b) => {
+            if (tr.testing) {
+              b.hidden = false;
+              b.className = "prof-px-badge testing";
+              b.textContent = "Testing...";
+              b.title = "";
+            } else if (tr.ok) {
+              b.hidden = false;
+              b.className = "prof-px-badge ok";
+              b.textContent = "✓ Connected";
+              b.title = tr.message || "";
+            } else {
+              b.hidden = false;
+              b.className = "prof-px-badge err";
+              b.textContent = "✕ Failed";
+              b.title = tr.message || "";
+            }
+          });
+          document.querySelectorAll(`[data-px-status="${esc}"]`).forEach((s) => {
+            if (tr.testing) {
+              s.textContent = "Checking live IP...";
+              s.className = "px-live-status";
+            } else if (tr.ok) {
+              s.textContent = `● ${tr.message}`;
+              s.className = "px-live-status ok";
+            } else {
+              s.textContent = `✕ ${tr.message}`;
+              s.className = "px-live-status err";
+            }
+          });
+        };
+        setInlineStatus({ testing: true, ok: false, message: "" });
         await withBtnSpinner(btn, "...", async () => {
           try {
             const r = await callHost("testProxy", { id: pxId });
             if (r && r.ok) {
-              if (statusEl) {
-                statusEl.textContent = `● ${r.message}`;
-                statusEl.className = "px-live-status ok";
-              }
-              toast(`Proxy OK: ${r.message}`, "success");
+              setInlineStatus({ testing: false, ok: true, message: r.message || "Connected" });
             } else {
               const msg = (r && r.message) ? r.message : "Proxy test failed";
-              if (statusEl) {
-                statusEl.textContent = `✕ ${msg}`;
-                statusEl.className = "px-live-status err";
-              }
-              toast(msg, "error");
+              setInlineStatus({ testing: false, ok: false, message: msg });
             }
           } catch (err) {
-            if (statusEl) {
-              statusEl.textContent = `✕ ${err.message}`;
-              statusEl.className = "px-live-status err";
-            }
-            toast(err.message, "error");
+            setInlineStatus({ testing: false, ok: false, message: err.message || "Proxy test failed" });
           }
         });
       } else if (action === "copy2fa") {
