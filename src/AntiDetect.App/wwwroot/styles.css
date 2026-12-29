@@ -3017,3 +3017,60 @@ body.role-user .global-topbar-actions {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--border);
 }
+
+/* Fingerprint Seed Lock & Edit Warning */
+.seed-group input:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  background: rgba(255, 255, 255, 0.03);
+}
+.seed-edit-btn {
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.seed-confirm-bar {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.seed-confirm-bar[hidden],
+.seed-note[hidden] {
+  display: none !important;
+}
+.seed-confirm-text {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #fbbf24;
+  flex: 1 1 220px;
+}
+.seed-confirm-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.btn-warn {
+  background: #f59e0b;
+  color: #111827;
+  border: 1px solid #f59e0b;
+  font-weight: 700;
+}
+.btn-warn:hover {
+  background: #fbbf24;
+}
+.seed-note {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: #fbbf24;
+}

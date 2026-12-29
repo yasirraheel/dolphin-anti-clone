@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ProfileVault</title>
-  <link rel="stylesheet" href="styles.css?v=1.0.71" />
+  <link rel="stylesheet" href="styles.css?v=1.0.72" />
 </head>
 <body class="app-booting">
   <!-- MANDATORY FULL-SCREEN GATE 1: FIRST-RUN ENGINE SETUP -->
@@ -789,10 +789,21 @@
           <label>Country<input type="text" id="pCountry" placeholder="US" /></label>
           <label>CPU Cores<input type="number" id="pCpuCores" min="2" max="32" value="8" /></label>
           <label class="span-2">Fingerprint Seed
-            <div class="input-group">
+            <div class="input-group seed-group">
               <input type="number" id="pSeed" />
+              <button type="button" class="btn btn-outline seed-edit-btn" id="btnToggleSeedLock" title="Edit Fingerprint Seed" aria-label="Edit Fingerprint Seed">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="15" height="15"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              </button>
               <button type="button" class="btn btn-outline" id="btnRandomSeed">Randomize</button>
             </div>
+            <div class="seed-confirm-bar" id="seedUnlockConfirm" hidden>
+              <span class="seed-confirm-text">Changing Fingerprint Seed makes websites treat this profile as a <strong>new device</strong>. Unlock anyway?</span>
+              <div class="seed-confirm-actions">
+                <button type="button" class="btn btn-sm btn-outline" id="btnSeedCancelUnlock">Cancel</button>
+                <button type="button" class="btn btn-sm btn-warn" id="btnSeedConfirmUnlock">Unlock</button>
+              </div>
+            </div>
+            <div class="seed-note" id="seedUnlockNote" hidden>Unlocked — changes will only apply when you click Save Profile.</div>
           </label>
           <label class="span-2">Start URL<input type="text" id="pStartUrl" placeholder="https://labs.google/fx/tools/flow" /></label>
           <label class="span-2 checkbox-row" style="margin-top:4px;cursor:pointer;">
@@ -990,6 +1001,6 @@
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="app.js?v=1.0.71"></script>
+  <script src="app.js?v=1.0.72"></script>
 </body>
 </html>

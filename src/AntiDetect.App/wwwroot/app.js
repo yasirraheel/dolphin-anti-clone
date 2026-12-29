@@ -434,6 +434,7 @@
     $("pCountry").value = profile ? profile.country : "US";
     $("pCpuCores").value = profile ? (profile.cpuCores || 8) : 8;
     $("pSeed").value = profile ? profile.seed : Math.floor(10000 + Math.random() * 900000000);
+    setSeedLocked(isEdit, isEdit);
     $("pStartUrl").value = profile ? (profile.startUrl || "") : (state.settings.defaultStartUrl || "https://browserleaks.com/ip");
     $("pAllowedUrls").value = profile && Array.isArray(profile.allowedUrls) ? profile.allowedUrls.join("\n") : "";
     $("pTags").value = profile ? (profile.tags || []).join(", ") : "";
@@ -1680,7 +1681,56 @@
       if ($("proxyModal")?.style.display === "flex") closeProxyModal();
     }
   });
+  const SEED_EDIT_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="15" height="15"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  const SEED_LOCK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="15" height="15"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  let seedIsEditMode = false;
+  function setSeedLocked(locked, isEdit) {
+    seedIsEditMode = !!isEdit;
+    const inp = $("pSeed");
+    const rand = $("btnRandomSeed");
+    const toggle = $("btnToggleSeedLock");
+    const confirmBar = $("seedUnlockConfirm");
+    const note = $("seedUnlockNote");
+    if (confirmBar) confirmBar.hidden = true;
+    if (!isEdit) {
+      if (inp) inp.disabled = false;
+      if (rand) { rand.disabled = false; rand.style.display = ""; }
+      if (toggle) toggle.style.display = "none";
+      if (note) note.hidden = true;
+      return;
+    }
+    if (inp) inp.disabled = !!locked;
+    if (rand) {
+      rand.disabled = !!locked;
+      rand.style.display = locked ? "none" : "";
+    }
+    if (toggle) {
+      toggle.style.display = "inline-flex";
+      toggle.innerHTML = locked ? SEED_EDIT_SVG : SEED_LOCK_SVG;
+      toggle.title = locked ? "Edit Fingerprint Seed" : "Lock Fingerprint Seed";
+      toggle.setAttribute("aria-label", toggle.title);
+    }
+    if (note) note.hidden = !!locked;
+  }
+  $("btnToggleSeedLock")?.addEventListener("click", () => {
+    const inp = $("pSeed");
+    const confirmBar = $("seedUnlockConfirm");
+    if (!inp) return;
+    if (inp.disabled) {
+      if (confirmBar) confirmBar.hidden = !confirmBar.hidden;
+    } else {
+      setSeedLocked(true, true);
+    }
+  });
+  $("btnSeedCancelUnlock")?.addEventListener("click", () => {
+    if ($("seedUnlockConfirm")) $("seedUnlockConfirm").hidden = true;
+  });
+  $("btnSeedConfirmUnlock")?.addEventListener("click", () => {
+    setSeedLocked(false, true);
+    $("pSeed")?.focus();
+  });
   $("btnRandomSeed").addEventListener("click", () => {
+    if ($("pSeed").disabled) return;
     $("pSeed").value = Math.floor(10000 + Math.random() * 900000000);
   });
 
@@ -1822,7 +1872,7 @@
       language: $("pLanguage").value.trim() || "en-US",
       country: $("pCountry").value.trim().toUpperCase() || "US",
       cpuCores: Number($("pCpuCores").value) || 8,
-      seed: Number($("pSeed").value) || Math.floor(10000 + Math.random() * 900000000),
+      seed: (existingProfile && $("pSeed").disabled) ? existingProfile.seed : (Number($("pSeed").value) || Math.floor(10000 + Math.random() * 900000000)),
       startUrl: $("pStartUrl").value.trim(),
       allowedUrls: $("pAllowedUrls").value.split(/\r?\n/).map((u) => u.trim()).filter(Boolean),
       tags: $("pTags").value.split(",").map((t) => t.trim()).filter(Boolean),
