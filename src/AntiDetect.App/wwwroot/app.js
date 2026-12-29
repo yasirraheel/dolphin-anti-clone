@@ -180,6 +180,21 @@
     }
   }
 
+  function buildProfileProxyOptionsHtml(selectedId) {
+    const cur = selectedId || "";
+    return `<option value=""${!cur ? " selected" : ""}>No proxy (Direct)</option>` +
+      (state.proxies || []).map((px) => {
+        const isWg = String(px.protocol || "").toLowerCase() === "wireguard";
+        const cName = getCountryFullName(px.country);
+        const baseName = px.name || cName || px.host || "Proxy";
+        const needCountry = cName && !baseName.toLowerCase().includes(cName.toLowerCase());
+        const label = isWg
+          ? `${baseName}${needCountry ? " · " + cName : ""} (Surfshark)`
+          : `${baseName}${needCountry ? " · " + cName : ""} (${String(px.protocol || "http").toUpperCase()})`;
+        return `<option value="${escapeHtml(px.id)}"${px.id === cur ? " selected" : ""}>${escapeHtml(label)}</option>`;
+      }).join("");
+  }
+
   function getProxyLabel(p) {
     if (p.proxyOverride) return p.proxyOverride;
     if (!p.proxyId) return "No proxy";
@@ -283,10 +298,9 @@
             </td>
             <td>
               <div class="profile-proxy-cell">
-                <span class="proxy-cell ${p.proxyId || p.proxyOverride ? "has-proxy" : ""}">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="12" height="12"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
-                  ${escapeHtml(getProxyLabel(p))}
-                </span>
+                <select class="prof-px-select" data-action="changeProxy" data-id="${escapeHtml(p.id)}" title="Select proxy for this profile (saves instantly)">
+                  ${buildProfileProxyOptionsHtml(p.proxyId)}
+                </select>
                 ${p.proxyId ? `<button type="button" class="prof-px-test-btn" data-action="testProxy" data-id="${escapeHtml(p.id)}" data-px-id="${escapeHtml(p.proxyId)}" title="Test this profile's proxy">Test</button>` : ""}
                 ${p.proxyId ? (() => {
                   const tr = state.proxyTestResults[p.proxyId];
@@ -1784,6 +1798,46 @@
     }
   };
 
+  // Inline quick proxy switcher directly inside All Profiles table
+  $("profilesBody")?.addEventListener("change", async (e) => {
+    const sel = e.target.closest("select.prof-px-select");
+    if (!sel) return;
+    const id = sel.dataset.id;
+    const p = state.profiles.find((x) => x.id === id);
+    if (!p) return;
+    const newProxyId = sel.value || null;
+    if ((p.proxyId || null) === newProxyId) return;
+
+    const updated = { ...p, proxyId: newProxyId, proxyOverride: "" };
+    if (!newProxyId) {
+      const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || state.settings.defaultTimezone || "Asia/Karachi";
+      updated.timezone = localTz;
+      if (localTz.toLowerCase().includes("karachi")) updated.country = "PK";
+      else if (localTz.toLowerCase().includes("london")) updated.country = "GB";
+    } else {
+      const px = state.proxies.find((x) => x.id === newProxyId);
+      if (px && px.country) {
+        const code = String(px.country).trim().toUpperCase();
+        updated.country = code;
+        const tzMap = window.__pvCountryTzMap;
+        if (tzMap && tzMap[code]) updated.timezone = tzMap[code];
+      }
+    }
+
+    const wrap = sel.closest(".pv-select-wrap");
+    if (wrap) wrap.classList.add("is-saving");
+    try {
+      const res = await callHost("saveProfile", updated);
+      state.profiles = res.profiles || state.profiles;
+      renderProfiles();
+      const pxLabel = newProxyId ? getProxyLabel(updated) : "No proxy (Direct)";
+      toast(`${p.name}: ${pxLabel}`, "success");
+    } catch (err) {
+      toast(err.message || "Failed to update profile proxy", "error");
+      renderProfiles();
+    }
+  });
+
   $("pProxyId")?.addEventListener("change", () => {
     const pxId = $("pProxyId").value;
     if (!pxId) {
@@ -2830,7 +2884,7 @@
       label.textContent = cur ? cur.textContent : "Select...";
       menu.replaceChildren();
       let searchInput = null;
-      if (sel.id === "pProxyId" && opts.length > 5) {
+      if ((sel.id === "pProxyId" || sel.classList.contains("prof-px-select")) && opts.length > 5) {
         searchInput = document.createElement("input");
         searchInput.type = "text";
         searchInput.className = "pv-select-search";
@@ -2868,6 +2922,27 @@
       if (!wasOpen) {
         sync();
         wrap.classList.add("open");
+        if (sel.classList.contains("prof-px-select")) {
+          menu.classList.add("prof-px-menu");
+          const rect = trigger.getBoundingClientRect();
+          const menuH = Math.min(260, menu.scrollHeight || 220);
+          const spaceBelow = window.innerHeight - rect.bottom - 12;
+          const openUp = spaceBelow < menuH && rect.top > spaceBelow;
+          const w = Math.max(rect.width, 240);
+          const left = Math.max(8, Math.min(rect.left, window.innerWidth - w - 8));
+          menu.style.left = `${left}px`;
+          menu.style.width = `${w}px`;
+          menu.style.right = "auto";
+          if (openUp) {
+            menu.style.top = "auto";
+            menu.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+          } else {
+            menu.style.top = `${rect.bottom + 6}px`;
+            menu.style.bottom = "auto";
+          }
+          const si = menu.querySelector(".pv-select-search");
+          if (si) setTimeout(() => si.focus(), 10);
+        }
       }
     });
 
@@ -2883,6 +2958,15 @@
   function enhanceAll() {
     document.querySelectorAll("select").forEach(buildDropdown);
   }
+
+  // Close floating inline proxy menus when table scrolls or window resizes
+  window.addEventListener("resize", () => {
+    document.querySelectorAll(".prof-px-menu").forEach((m) => m.closest(".pv-select-wrap")?.classList.remove("open"));
+  });
+  document.addEventListener("scroll", (e) => {
+    if (e.target && e.target.closest && e.target.closest(".prof-px-menu")) return;
+    document.querySelectorAll(".pv-select-wrap.open .prof-px-menu").forEach((m) => m.closest(".pv-select-wrap")?.classList.remove("open"));
+  }, true);
 
   document.addEventListener("click", () => {
     document.querySelectorAll(".pv-select-wrap.open").forEach((el) => el.classList.remove("open"));
@@ -3258,6 +3342,7 @@
       });
     }
 
+    window.__pvCountryTzMap = COUNTRY_TIMEZONE_MAP;
     const pCountryEl = document.getElementById("pCountry");
     const pTzEl = document.getElementById("pTimezone");
     if (pCountryEl && pTzEl) {

@@ -3074,3 +3074,42 @@ body.role-user .global-topbar-actions {
   font-size: 11.5px;
   color: #fbbf24;
 }
+
+/* Inline Proxy Dropdown inside All Profiles table */
+.profile-proxy-cell .pv-select-wrap {
+  width: auto !important;
+  min-width: 175px;
+  max-width: 235px;
+}
+.profile-proxy-cell .pv-select-wrap.is-saving {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.profile-proxy-cell .pv-select-trigger {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+  border-radius: 8px !important;
+  gap: 6px !important;
+}
+.profile-proxy-cell .pv-select-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-proxy-cell .pv-select-trigger svg {
+  width: 14px !important;
+  height: 14px !important;
+  flex-shrink: 0;
+}
+.pv-select-menu.prof-px-menu {
+  position: fixed !important;
+  z-index: 99999 !important;
+  max-height: 260px !important;
+  overflow-y: auto !important;
+}
+.pv-select-menu.prof-px-menu .pv-select-option {
+  padding: 9px 12px !important;
+  font-size: 12.5px !important;
+}
