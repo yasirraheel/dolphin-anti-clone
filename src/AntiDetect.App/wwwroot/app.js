@@ -2930,15 +2930,15 @@
           const openUp = spaceBelow < menuH && rect.top > spaceBelow;
           const w = Math.max(rect.width, 240);
           const left = Math.max(8, Math.min(rect.left, window.innerWidth - w - 8));
-          menu.style.left = `${left}px`;
-          menu.style.width = `${w}px`;
-          menu.style.right = "auto";
+          menu.style.setProperty("left", `${left}px`, "important");
+          menu.style.setProperty("width", `${w}px`, "important");
+          menu.style.setProperty("right", "auto", "important");
           if (openUp) {
-            menu.style.top = "auto";
-            menu.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+            menu.style.setProperty("top", "auto", "important");
+            menu.style.setProperty("bottom", `${window.innerHeight - rect.top + 6}px`, "important");
           } else {
-            menu.style.top = `${rect.bottom + 6}px`;
-            menu.style.bottom = "auto";
+            menu.style.setProperty("top", `${rect.bottom + 6}px`, "important");
+            menu.style.setProperty("bottom", "auto", "important");
           }
           const si = menu.querySelector(".pv-select-search");
           if (si) setTimeout(() => si.focus(), 10);

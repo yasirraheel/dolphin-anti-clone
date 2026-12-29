@@ -3105,6 +3105,7 @@ body.role-user .global-topbar-actions {
 }
 .pv-select-menu.prof-px-menu {
   position: fixed !important;
+  top: auto !important;
   z-index: 99999 !important;
   max-height: 260px !important;
   overflow-y: auto !important;
