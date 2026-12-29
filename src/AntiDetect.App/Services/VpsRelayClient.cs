@@ -25,7 +25,7 @@ public sealed class VpsRelayStatus
 /// </summary>
 public sealed class VpsRelayClient
 {
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(25) };
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(45) };
 
     public static bool IsConfigured(string? url, string? token) =>
         !string.IsNullOrWhiteSpace(url) && !string.IsNullOrWhiteSpace(token);
