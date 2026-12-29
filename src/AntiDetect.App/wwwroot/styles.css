@@ -2955,3 +2955,35 @@ body.role-user .header-net-pill {
 body.role-user .global-topbar-actions {
   justify-content: flex-end !important;
 }
+
+/* Inline Test Proxy button inside All Profiles table */
+.profile-proxy-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.prof-px-test-btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.14s ease;
+  flex-shrink: 0;
+}
+.prof-px-test-btn:hover {
+  background: var(--accent-glow);
+  border-color: var(--accent);
+}
+.prof-px-test-btn:disabled {
+  opacity: 0.7;
+  cursor: default;
+}

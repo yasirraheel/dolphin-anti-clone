@@ -281,10 +281,14 @@
               </span>
             </td>
             <td>
-              <span class="proxy-cell ${p.proxyId || p.proxyOverride ? "has-proxy" : ""}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="12" height="12"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
-                ${escapeHtml(getProxyLabel(p))}
-              </span>
+              <div class="profile-proxy-cell">
+                <span class="proxy-cell ${p.proxyId || p.proxyOverride ? "has-proxy" : ""}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="12" height="12"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+                  ${escapeHtml(getProxyLabel(p))}
+                </span>
+                ${p.proxyId ? `<button type="button" class="prof-px-test-btn" data-action="testProxy" data-id="${escapeHtml(p.id)}" data-px-id="${escapeHtml(p.proxyId)}" title="Test this profile's proxy">Test</button>` : ""}
+              </div>
+              <div class="px-live-status" id="profPxStatus-${escapeHtml(p.id)}"></div>
             </td>
             <td>${tagsHtml || '<span class="profile-sub">—</span>'}</td>
             <td class="notes-cell" title="${escapeHtml(p.notes)}">${escapeHtml(p.notes) || '<span class="profile-sub">—</span>'}</td>
@@ -1959,6 +1963,36 @@
           btn.innerHTML = origHtml;
           throw stopErr;
         }
+      } else if (action === "testProxy") {
+        const pxId = btn.dataset.pxId;
+        const statusEl = $("profPxStatus-" + id);
+        if (!pxId) { toast("No saved proxy assigned to this profile", "info"); return; }
+        if (statusEl) { statusEl.textContent = "Testing..."; statusEl.className = "px-live-status"; }
+        await withBtnSpinner(btn, "...", async () => {
+          try {
+            const r = await callHost("testProxy", { id: pxId });
+            if (r && r.ok) {
+              if (statusEl) {
+                statusEl.textContent = `● ${r.message}`;
+                statusEl.className = "px-live-status ok";
+              }
+              toast(`Proxy OK: ${r.message}`, "success");
+            } else {
+              const msg = (r && r.message) ? r.message : "Proxy test failed";
+              if (statusEl) {
+                statusEl.textContent = `✕ ${msg}`;
+                statusEl.className = "px-live-status err";
+              }
+              toast(msg, "error");
+            }
+          } catch (err) {
+            if (statusEl) {
+              statusEl.textContent = `✕ ${err.message}`;
+              statusEl.className = "px-live-status err";
+            }
+            toast(err.message, "error");
+          }
+        });
       } else if (action === "copy2fa") {
         const p = state.profiles.find((x) => x.id === id);
         if (!p || !p.totpSecret) { toast("No 2FA key saved for this profile", "error"); return; }
