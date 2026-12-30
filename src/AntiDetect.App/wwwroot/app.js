@@ -1798,8 +1798,35 @@
     }
   };
 
+  const proxyTestTimers = {};
+  function clearInlineProxyStatus(profileId) {
+    if (!profileId) return;
+    if (proxyTestTimers[profileId]) {
+      clearTimeout(proxyTestTimers[profileId]);
+      delete proxyTestTimers[profileId];
+    }
+    delete state.proxyTestResults[profileId];
+    const esc = (window.CSS && CSS.escape) ? CSS.escape(profileId) : profileId.replace(/"/g, '\\"');
+    const b = document.querySelector(`[data-prof-badge="${esc}"]`);
+    if (b) {
+      b.hidden = true;
+      b.className = "prof-px-badge";
+      b.textContent = "";
+      b.title = "";
+    }
+    const s = document.querySelector(`[data-prof-status="${esc}"]`);
+    if (s) {
+      s.textContent = "";
+      s.className = "px-live-status";
+    }
+  }
+
   function setInlineProxyStatus(profileId, tr) {
     if (!profileId) return;
+    if (proxyTestTimers[profileId]) {
+      clearTimeout(proxyTestTimers[profileId]);
+      delete proxyTestTimers[profileId];
+    }
     state.proxyTestResults[profileId] = tr;
     const esc = (window.CSS && CSS.escape) ? CSS.escape(profileId) : profileId.replace(/"/g, '\\"');
     const b = document.querySelector(`[data-prof-badge="${esc}"]`);
@@ -1833,6 +1860,9 @@
         s.textContent = `✕ ${tr.message}`;
         s.className = "px-live-status err";
       }
+    }
+    if (!tr.testing) {
+      proxyTestTimers[profileId] = setTimeout(() => clearInlineProxyStatus(profileId), 15000);
     }
   }
 
