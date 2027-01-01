@@ -274,6 +274,22 @@
     return true;
   }
 
+  function getStatusFilterKey() {
+    const email = (state.auth && state.auth.email ? String(state.auth.email) : "default").trim().toLowerCase();
+    return `pv_status_filter:${email}`;
+  }
+  function loadSavedStatusFilter() {
+    const sel = $("statusFilter");
+    if (!sel) return;
+    try {
+      const saved = localStorage.getItem(getStatusFilterKey());
+      if (saved && Array.from(sel.options).some((o) => o.value === saved)) {
+        sel.value = saved;
+        if (typeof sel.__pvSync === "function") sel.__pvSync();
+      }
+    } catch {}
+  }
+
   function renderProfiles() {
     const q = ($("searchInput").value || "").trim().toLowerCase();
     const filter = $("statusFilter").value;
@@ -291,8 +307,18 @@
       const hay = `${p.name} ${detectProfilePurpose(p)} ${p.notes} ${(p.tags || []).join(" ")} ${p.country}`.toLowerCase();
       return hay.includes(q);
     }).sort((a, b) => {
+      const ar = state.runningIds.has(a.id);
+      const br = state.runningIds.has(b.id);
       const ap = pinnedSet.has(a.id);
       const bp = pinnedSet.has(b.id);
+      if (filter === "running-first") {
+        // Priority: 0 = Running+Pinned, 1 = Running, 2 = Pinned (Ready), 3 = Ready
+        const rank = (r, p) => (r ? (p ? 0 : 1) : (p ? 2 : 3));
+        const diff = rank(ar, ap) - rank(br, bp);
+        if (diff !== 0) return diff;
+        if (ap && bp) return pinnedList.indexOf(a.id) - pinnedList.indexOf(b.id);
+        return 0;
+      }
       if (ap && !bp) return -1;
       if (!ap && bp) return 1;
       if (ap && bp) return pinnedList.indexOf(a.id) - pinnedList.indexOf(b.id);
@@ -1725,7 +1751,11 @@
   });
 
   $("searchInput").addEventListener("input", renderProfiles);
-  $("statusFilter").addEventListener("change", renderProfiles);
+  $("statusFilter").addEventListener("change", () => {
+    try { localStorage.setItem(getStatusFilterKey(), $("statusFilter").value); } catch {}
+    renderProfiles();
+  });
+  loadSavedStatusFilter();
   $("btnCreateProfile").addEventListener("click", () => openProfileModal());
   $("btnEmptyCreate").addEventListener("click", () => openProfileModal());
   $("btnCloseProfileModal").addEventListener("click", closeProfileModal);
