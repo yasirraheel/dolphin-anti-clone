@@ -274,8 +274,13 @@
       tbody.innerHTML = list.map((p) => {
         const running = state.runningIds.has(p.id);
         const checked = state.selectedIds.has(p.id) ? "checked" : "";
-        const tagsHtml = (p.tags || []).filter(Boolean).slice(0, 3)
-          .map((t) => `<span class="tag-chip">${escapeHtml(t)}</span>`).join("");
+        const allTags = (p.tags || []).filter(Boolean);
+        const tagsHtml = allTags.length
+          ? `<div class="tags-wrap" data-tag-id="${escapeHtml(p.id)}">
+              <span class="tag-chip">${escapeHtml(allTags[0])}</span>
+              ${allTags.length > 1 ? `<span class="tags-more">+${allTags.length - 1}</span>` : ""}
+            </div>`
+          : "";
         return `
           <tr data-id="${escapeHtml(p.id)}">
             <td class="col-check"><input type="checkbox" class="row-check" data-id="${escapeHtml(p.id)}" ${checked} /></td>
@@ -318,7 +323,7 @@
                 return `<div class="px-live-status" id="profPxStatus-${escapeHtml(p.id)}" data-prof-status="${escapeHtml(p.id)}"></div>`;
               })() : `<div class="px-live-status" id="profPxStatus-${escapeHtml(p.id)}"></div>`}
             </td>
-            <td>${tagsHtml || '<span class="profile-sub">—</span>'}</td>
+            <td class="tags-cell">${tagsHtml || '<span class="profile-sub">—</span>'}</td>
             <td class="notes-cell">${p.notes && p.notes.trim()
               ? `<div class="note-preview-chip" data-note-id="${escapeHtml(p.id)}">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="12" height="12"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
@@ -1911,16 +1916,22 @@
     const bodyEl = card.querySelector(".ntc-body");
     let hideTimer = null;
 
-    const showFor = (chip) => {
-      const id = chip.dataset.noteId;
+    const pillEl = card.querySelector(".ntc-pill");
+    const showFor = (el, kind) => {
+      const id = kind === "tag" ? el.dataset.tagId : el.dataset.noteId;
       const p = state.profiles.find((x) => x.id === id);
-      if (!p || !p.notes || !p.notes.trim()) return;
+      if (!p) return;
+      const content = kind === "tag"
+        ? (p.tags || []).filter(Boolean).join("\n")
+        : (p.notes || "").trim();
+      if (!content) return;
       clearTimeout(hideTimer);
       nameEl.textContent = p.name || "Profile";
-      bodyEl.textContent = p.notes.trim();
+      if (pillEl) pillEl.textContent = kind === "tag" ? "TAGS" : "NOTE";
+      bodyEl.textContent = content;
 
       card.classList.add("measuring");
-      const r = chip.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
       const cw = Math.min(340, Math.max(240, card.offsetWidth || 280));
       const ch = Math.min(280, card.offsetHeight || 120);
       card.classList.remove("measuring");
@@ -1945,13 +1956,15 @@
 
     $("profilesTbody")?.addEventListener("mouseover", (e) => {
       const chip = e.target.closest(".note-preview-chip");
-      if (chip) showFor(chip);
+      if (chip) { showFor(chip, "note"); return; }
+      const tagWrap = e.target.closest(".tags-wrap");
+      if (tagWrap) showFor(tagWrap, "tag");
     });
     $("profilesTbody")?.addEventListener("mouseout", (e) => {
-      const chip = e.target.closest(".note-preview-chip");
-      if (!chip) return;
+      const el = e.target.closest(".note-preview-chip, .tags-wrap");
+      if (!el) return;
       const rel = e.relatedTarget;
-      if (rel && (chip.contains(rel) || card.contains(rel))) return;
+      if (rel && (el.contains(rel) || card.contains(rel))) return;
       scheduleHide();
     });
     card.addEventListener("mouseenter", () => clearTimeout(hideTimer));

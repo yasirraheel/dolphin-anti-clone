@@ -3226,3 +3226,39 @@ body.role-user .global-topbar-actions {
   overflow-y: auto;
   max-height: 225px;
 }
+
+/* Crisp single-line Tag Pills (fixes tall oval wrapping) */
+.tags-cell {
+  max-width: 170px;
+}
+.tags-wrap {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+  max-width: 165px;
+  overflow: hidden;
+}
+.tags-wrap .tag-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  height: 24px !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  max-width: 145px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  cursor: pointer !important;
+}
+.tags-more {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}

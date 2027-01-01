@@ -15,10 +15,36 @@ namespace AntiDetect.App.Services;
 /// </summary>
 public sealed class UpdateService
 {
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(15) };
+    private HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(15) };
     private readonly StorageService _storage;
     private readonly BrandService _brand;
     private UpdateManifest? _lastManifest;
+
+    public void ConfigureAppProxy(string? proxyUrl, string? username = null, string? password = null)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+        };
+        if (!string.IsNullOrWhiteSpace(proxyUrl))
+        {
+            var webProxy = new System.Net.WebProxy(proxyUrl.Trim());
+            if (!string.IsNullOrWhiteSpace(username))
+            {
+                webProxy.Credentials = new System.Net.NetworkCredential(username, password ?? "");
+            }
+            handler.Proxy = webProxy;
+            handler.UseProxy = true;
+        }
+        else
+        {
+            handler.UseProxy = false;
+        }
+        var next = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(15) };
+        var prev = _http;
+        _http = next;
+        try { prev.Dispose(); } catch { }
+    }
 
     public event Action<string, int, string>? ProgressChanged; // layer, percent, status
 

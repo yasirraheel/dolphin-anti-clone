@@ -112,6 +112,7 @@ public sealed class MainForm : Form
         if (string.IsNullOrWhiteSpace(settings.AppProxyId))
         {
             _cloudSync.ConfigureAppProxy(null);
+            _updateService.ConfigureAppProxy(null);
             _appProxyStatus = "Direct (no proxy)";
             return _appProxyStatus;
         }
@@ -120,6 +121,7 @@ public sealed class MainForm : Form
         if (px == null)
         {
             _cloudSync.ConfigureAppProxy(null);
+            _updateService.ConfigureAppProxy(null);
             _appProxyStatus = "Selected proxy not found — using Direct";
             return _appProxyStatus;
         }
@@ -130,6 +132,7 @@ public sealed class MainForm : Form
             if (string.IsNullOrWhiteSpace(px.WireGuardConfig))
             {
                 _cloudSync.ConfigureAppProxy(null);
+                _updateService.ConfigureAppProxy(null);
                 _appProxyStatus = $"{px.Name}: missing .conf — using Direct";
                 return _appProxyStatus;
             }
@@ -137,10 +140,12 @@ public sealed class MainForm : Form
             if (!ok)
             {
                 _cloudSync.ConfigureAppProxy(null);
+                _updateService.ConfigureAppProxy(null);
                 _appProxyStatus = $"App VPN failed: {err}";
                 return _appProxyStatus;
             }
             _cloudSync.ConfigureAppProxy(socksUrl);
+            _updateService.ConfigureAppProxy(socksUrl);
             _appProxyStatus = $"Routing ProfileVault via {px.Name} (WireGuard)";
             return _appProxyStatus;
         }
@@ -148,6 +153,7 @@ public sealed class MainForm : Form
         var scheme = proto == "socks5" ? "socks5" : (proto == "https" ? "https" : "http");
         var proxyUrl = $"{scheme}://{px.Host.Trim()}:{px.Port}";
         _cloudSync.ConfigureAppProxy(proxyUrl, px.Username, px.Password);
+        _updateService.ConfigureAppProxy(proxyUrl, px.Username, px.Password);
         _appProxyStatus = $"Routing ProfileVault via {px.Name} ({scheme.ToUpperInvariant()})";
         return _appProxyStatus;
     }
