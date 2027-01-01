@@ -249,6 +249,31 @@
     return `<span class="purpose-badge ${info.cls}">${info.label}</span>`;
   }
 
+  // Per-user pinned profiles (stored in localStorage, scoped by user email)
+  function getPinnedStorageKey() {
+    const email = (state.auth && state.auth.email ? String(state.auth.email) : "default").trim().toLowerCase();
+    return `pv_pinned_profiles:${email}`;
+  }
+  function getPinnedIds() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(getPinnedStorageKey()) || "[]");
+      return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  }
+  function togglePinProfile(id) {
+    const key = getPinnedStorageKey();
+    const list = getPinnedIds();
+    const idx = list.indexOf(id);
+    if (idx >= 0) {
+      list.splice(idx, 1);
+      localStorage.setItem(key, JSON.stringify(list));
+      return false;
+    }
+    list.unshift(id);
+    localStorage.setItem(key, JSON.stringify(list));
+    return true;
+  }
+
   function renderProfiles() {
     const q = ($("searchInput").value || "").trim().toLowerCase();
     const filter = $("statusFilter").value;
@@ -256,6 +281,8 @@
 
     $("navProfileCount").textContent = state.profiles.length;
 
+    const pinnedList = getPinnedIds();
+    const pinnedSet = new Set(pinnedList);
     const list = state.profiles.filter((p) => {
       const running = state.runningIds.has(p.id);
       if (filter === "running" && !running) return false;
@@ -263,6 +290,13 @@
       if (!q) return true;
       const hay = `${p.name} ${detectProfilePurpose(p)} ${p.notes} ${(p.tags || []).join(" ")} ${p.country}`.toLowerCase();
       return hay.includes(q);
+    }).sort((a, b) => {
+      const ap = pinnedSet.has(a.id);
+      const bp = pinnedSet.has(b.id);
+      if (ap && !bp) return -1;
+      if (!ap && bp) return 1;
+      if (ap && bp) return pinnedList.indexOf(a.id) - pinnedList.indexOf(b.id);
+      return 0;
     });
 
     if (list.length === 0) {
@@ -272,6 +306,7 @@
       $("profilesEmpty").style.display = "none";
       tbody.innerHTML = list.map((p) => {
         const running = state.runningIds.has(p.id);
+        const isPinned = pinnedSet.has(p.id);
         const checked = state.selectedIds.has(p.id) ? "checked" : "";
         const allTags = (p.tags || []).filter(Boolean);
         const inlineTagsHtml = allTags.length
@@ -281,7 +316,7 @@
         const noteText = (p.notes || "").trim();
         const notePreview = noteText.replace(/\s+/g, " ").trim();
         return `
-          <tr data-id="${escapeHtml(p.id)}">
+          <tr data-id="${escapeHtml(p.id)}" class="${isPinned ? "is-pinned" : ""}">
             <td class="col-check"><input type="checkbox" class="row-check" data-id="${escapeHtml(p.id)}" ${checked} /></td>
             <td>
               <div class="profile-name-cell">
@@ -338,6 +373,9 @@
                     : '<svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M6.5 4.86a1.5 1.5 0 0 1 2.27-1.29l10.67 6.39a1.5 1.5 0 0 1 0 2.58L8.77 18.93A1.5 1.5 0 0 1 6.5 17.64V4.86z"/></svg><span>Start</span>'}
                 </button>
                 <div class="action-icons">
+                  <button class="row-icon-btn pin-btn ${isPinned ? "is-pinned" : ""}" data-action="pin" data-id="${escapeHtml(p.id)}" title="${isPinned ? "Unpin profile" : "Pin profile to top"}">
+                    <svg viewBox="0 0 24 24" fill="${isPinned ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                  </button>
                   ${p.totpSecret ? `<button class="totp-row-btn" data-action="copy2fa" data-id="${escapeHtml(p.id)}" title="Copy live 2FA code">2FA</button>` : ""}
                   <button class="row-icon-btn" data-action="edit" data-id="${escapeHtml(p.id)}" title="Edit profile">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
@@ -2281,6 +2319,11 @@
         await navigator.clipboard.writeText(code);
         const rem = 30 - (Math.floor(Date.now() / 1000) % 30);
         toast(`2FA code copied: ${code.slice(0, 3)} ${code.slice(3)} (${rem}s left)`, "success");
+      } else if (action === "pin") {
+        const nowPinned = togglePinProfile(id);
+        renderProfiles();
+        const p = state.profiles.find((x) => x.id === id);
+        toast(`${p ? p.name : "Profile"} ${nowPinned ? "pinned to top" : "unpinned"}`, "success");
       } else if (action === "edit") {
         const p = state.profiles.find((x) => x.id === id);
         if (p) openProfileModal(p);

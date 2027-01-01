@@ -3296,3 +3296,17 @@ body.role-user .global-topbar-actions {
   cursor: pointer;
   white-space: nowrap;
 }
+
+/* Pinned profile row & Pin button */
+#profilesTbody tr.is-pinned {
+  background: color-mix(in srgb, var(--accent-soft) 45%, transparent 55%);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+#profilesTbody tr.is-pinned:hover {
+  background: color-mix(in srgb, var(--accent-soft) 75%, transparent 25%);
+}
+.row-icon-btn.pin-btn.is-pinned {
+  color: var(--accent) !important;
+  border-color: var(--accent-border) !important;
+  background: var(--accent-soft) !important;
+}
