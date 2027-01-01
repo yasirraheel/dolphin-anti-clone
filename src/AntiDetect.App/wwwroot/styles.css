@@ -3263,3 +3263,32 @@ body.role-user .global-topbar-actions {
   white-space: nowrap;
   flex-shrink: 0;
 }
+
+/* Compact inline tag pills right next to Profile Name / Google badge */
+.profile-title-row {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.inline-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  white-space: nowrap;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inline-tag-more {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+  white-space: nowrap;
+}

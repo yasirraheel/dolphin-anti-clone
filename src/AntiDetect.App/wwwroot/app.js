@@ -274,9 +274,12 @@
       tbody.innerHTML = list.map((p) => {
         const running = state.runningIds.has(p.id);
         const checked = state.selectedIds.has(p.id) ? "checked" : "";
-        const noteText = ((p.notes || "").trim())
-          ? p.notes.trim()
-          : (p.tags || []).filter(Boolean).join(", ");
+        const allTags = (p.tags || []).filter(Boolean);
+        const inlineTagsHtml = allTags.length
+          ? allTags.slice(0, 2).map((t) => `<span class="inline-tag-pill">${escapeHtml(t)}</span>`).join("") +
+            (allTags.length > 2 ? `<span class="inline-tag-more" data-tag-id="${escapeHtml(p.id)}">+${allTags.length - 2}</span>` : "")
+          : "";
+        const noteText = (p.notes || "").trim();
         const notePreview = noteText.replace(/\s+/g, " ").trim();
         return `
           <tr data-id="${escapeHtml(p.id)}">
@@ -288,6 +291,7 @@
                   <div class="profile-title-row">
                     <span class="profile-title">${escapeHtml(p.name)}</span>
                     ${purposeBadgeHtml(p)}
+                    ${inlineTagsHtml}
                   </div>
                   <div class="profile-sub">${escapeHtml(p.browserBrand)} · #${p.seed}</div>
                 </div>
@@ -1917,13 +1921,13 @@
       const id = kind === "tag" ? el.dataset.tagId : el.dataset.noteId;
       const p = state.profiles.find((x) => x.id === id);
       if (!p) return;
-      const noteVal = (p.notes || "").trim();
-      const tagVal = (p.tags || []).filter(Boolean).join(", ");
-      const content = noteVal || tagVal;
+      const content = kind === "tag"
+        ? (p.tags || []).filter(Boolean).join("\n")
+        : (p.notes || "").trim();
       if (!content) return;
       clearTimeout(hideTimer);
       nameEl.textContent = p.name || "Profile";
-      if (pillEl) pillEl.textContent = "NOTE";
+      if (pillEl) pillEl.textContent = kind === "tag" ? "TAGS" : "NOTE";
       bodyEl.textContent = content;
 
       card.classList.add("measuring");
@@ -1953,11 +1957,11 @@
     $("profilesTbody")?.addEventListener("mouseover", (e) => {
       const chip = e.target.closest(".note-preview-chip");
       if (chip) { showFor(chip, "note"); return; }
-      const tagWrap = e.target.closest(".tags-wrap");
+      const tagWrap = e.target.closest(".tags-wrap, .inline-tag-more");
       if (tagWrap) showFor(tagWrap, "tag");
     });
     $("profilesTbody")?.addEventListener("mouseout", (e) => {
-      const el = e.target.closest(".note-preview-chip, .tags-wrap");
+      const el = e.target.closest(".note-preview-chip, .tags-wrap, .inline-tag-more");
       if (!el) return;
       const rel = e.relatedTarget;
       if (rel && (el.contains(rel) || card.contains(rel))) return;
