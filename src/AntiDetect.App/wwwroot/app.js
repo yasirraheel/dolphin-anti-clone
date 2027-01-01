@@ -1,12 +1,11 @@
 (() => {
-  // Prevent mouse-wheel scroll from changing any number input
+  // Prevent mouse-wheel scroll from changing a FOCUSED number input without blocking drawer scroll
   document.addEventListener("wheel", (e) => {
     const t = e.target;
-    if (t && t.tagName === "INPUT" && t.type === "number") {
-      e.preventDefault();
-      if (document.activeElement === t) t.blur();
+    if (t && t.tagName === "INPUT" && t.type === "number" && document.activeElement === t) {
+      t.blur();
     }
-  }, { passive: false });
+  }, { passive: true });
 
   const isWebView = !!(window.chrome && window.chrome.webview);
   const pending = new Map();
@@ -462,7 +461,7 @@
     $("pStartUrl").value = profile ? (profile.startUrl || "") : (state.settings.defaultStartUrl || "https://browserleaks.com/ip");
     $("pAllowedUrls").value = profile && Array.isArray(profile.allowedUrls) ? profile.allowedUrls.join("\n") : "";
     $("pTags").value = profile ? (profile.tags || []).join(", ") : "";
-    if ($("pPurpose")) $("pPurpose").value = profile ? (profile.purpose || "") : "";
+    if ($("pPurpose")) $("pPurpose").value = profile ? (profile.purpose || detectProfilePurpose(profile) || "") : "";
     if ($("pBookmarks")) $("pBookmarks").value = profile ? (profile.profileBookmarks || "") : "";
     $("pNotes").value = profile ? (profile.notes || "") : "";
     if ($("pAccUser")) $("pAccUser").value = profile ? (profile.accountUsername || "") : "";
@@ -477,8 +476,19 @@
     startTotpPreviewTimer();
     $("pCookies").value = "";
     const modal = $("profileModal");
+    // Sync all custom pv-select dropdown displays (without firing side-effect change handlers)
+    modal.querySelectorAll("select").forEach((sel) => {
+      if (typeof sel.__pvSync === "function") sel.__pvSync();
+    });
+    // Always close any leftover open dropdown menus & reset scroll to very top
+    modal.querySelectorAll(".pv-select-wrap.open").forEach((w) => w.classList.remove("open"));
+    const drawerBody = modal.querySelector(".drawer-body");
+    if (drawerBody) drawerBody.scrollTop = 0;
     modal.style.display = "flex";
-    requestAnimationFrame(() => modal.classList.add("is-open"));
+    requestAnimationFrame(() => {
+      if (drawerBody) drawerBody.scrollTop = 0;
+      modal.classList.add("is-open");
+    });
   }
 
   function closeProfileModal() {
@@ -3077,6 +3087,7 @@
       }
     });
 
+    sel.__pvSync = sync;
     sel.addEventListener("change", sync);
     const mo = new MutationObserver(sync);
     mo.observe(sel, { childList: true, subtree: true, attributes: true });
