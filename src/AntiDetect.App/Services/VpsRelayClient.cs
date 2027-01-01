@@ -25,7 +25,15 @@ public sealed class VpsRelayStatus
 /// </summary>
 public sealed class VpsRelayClient
 {
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(45) };
+    private HttpClient _http = CloudSyncService.CreateProxiedHttpClient(TimeSpan.FromSeconds(45));
+
+    public void ConfigureAppProxy()
+    {
+        var next = CloudSyncService.CreateProxiedHttpClient(TimeSpan.FromSeconds(45));
+        var prev = _http;
+        _http = next;
+        try { prev.Dispose(); } catch { }
+    }
 
     public static bool IsConfigured(string? url, string? token) =>
         !string.IsNullOrWhiteSpace(url) && !string.IsNullOrWhiteSpace(token);

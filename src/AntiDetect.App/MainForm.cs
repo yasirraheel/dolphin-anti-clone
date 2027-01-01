@@ -101,6 +101,15 @@ public sealed class MainForm : Form
         };
     }
 
+    private void SyncAllServicesProxy(string? proxyUrl, string? username = null, string? password = null)
+    {
+        _cloudSync.ConfigureAppProxy(proxyUrl, username, password);
+        _updateService.ConfigureAppProxy(proxyUrl, username, password);
+        _relayClient.ConfigureAppProxy();
+        _cdpInjector.ConfigureAppProxy();
+        BrowserLauncher.ConfigureFaviconProxy();
+    }
+
     private string ApplyAppProxy(AppSettings settings)
     {
         try
@@ -111,8 +120,7 @@ public sealed class MainForm : Form
 
         if (string.IsNullOrWhiteSpace(settings.AppProxyId))
         {
-            _cloudSync.ConfigureAppProxy(null);
-            _updateService.ConfigureAppProxy(null);
+            SyncAllServicesProxy(null);
             _appProxyStatus = "Direct (no proxy)";
             return _appProxyStatus;
         }
@@ -120,8 +128,7 @@ public sealed class MainForm : Form
         var px = _storage.LoadProxies().FirstOrDefault(p => p.Id == settings.AppProxyId);
         if (px == null)
         {
-            _cloudSync.ConfigureAppProxy(null);
-            _updateService.ConfigureAppProxy(null);
+            SyncAllServicesProxy(null);
             _appProxyStatus = "Selected proxy not found — using Direct";
             return _appProxyStatus;
         }
@@ -131,29 +138,25 @@ public sealed class MainForm : Form
         {
             if (string.IsNullOrWhiteSpace(px.WireGuardConfig))
             {
-                _cloudSync.ConfigureAppProxy(null);
-                _updateService.ConfigureAppProxy(null);
+                SyncAllServicesProxy(null);
                 _appProxyStatus = $"{px.Name}: missing .conf — using Direct";
                 return _appProxyStatus;
             }
             var (ok, socksUrl, err) = _appProxyBridge.StartBridge("app-proxy", px.WireGuardConfig);
             if (!ok)
             {
-                _cloudSync.ConfigureAppProxy(null);
-                _updateService.ConfigureAppProxy(null);
+                SyncAllServicesProxy(null);
                 _appProxyStatus = $"App VPN failed: {err}";
                 return _appProxyStatus;
             }
-            _cloudSync.ConfigureAppProxy(socksUrl);
-            _updateService.ConfigureAppProxy(socksUrl);
+            SyncAllServicesProxy(socksUrl);
             _appProxyStatus = $"Routing ProfileVault via {px.Name} (WireGuard)";
             return _appProxyStatus;
         }
 
         var scheme = proto == "socks5" ? "socks5" : (proto == "https" ? "https" : "http");
         var proxyUrl = $"{scheme}://{px.Host.Trim()}:{px.Port}";
-        _cloudSync.ConfigureAppProxy(proxyUrl, px.Username, px.Password);
-        _updateService.ConfigureAppProxy(proxyUrl, px.Username, px.Password);
+        SyncAllServicesProxy(proxyUrl, px.Username, px.Password);
         _appProxyStatus = $"Routing ProfileVault via {px.Name} ({scheme.ToUpperInvariant()})";
         return _appProxyStatus;
     }

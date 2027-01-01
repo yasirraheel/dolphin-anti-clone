@@ -21,7 +21,7 @@ public sealed class InstalledExtensionInfo
 public sealed class ExtensionService
 {
     private readonly StorageService _storage;
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(45) };
+    private readonly HttpClient _http = CloudSyncService.CreateProxiedHttpClient(TimeSpan.FromSeconds(45));
 
     public string ExtensionsDir => Path.Combine(_storage.RootDir, "extensions");
 

@@ -10,7 +10,15 @@ namespace AntiDetect.App.Services;
 public sealed class CdpInjectorService
 {
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
-    private readonly HttpClient _apiHttp = new() { Timeout = TimeSpan.FromSeconds(12) };
+    private HttpClient _apiHttp = CloudSyncService.CreateProxiedHttpClient(TimeSpan.FromSeconds(12));
+
+    public void ConfigureAppProxy()
+    {
+        var next = CloudSyncService.CreateProxiedHttpClient(TimeSpan.FromSeconds(12));
+        var prev = _apiHttp;
+        _apiHttp = next;
+        try { prev.Dispose(); } catch { }
+    }
     private readonly StorageService _storage;
     private readonly BrandService _brand;
     private readonly CookieService _cookies;

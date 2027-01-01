@@ -113,29 +113,41 @@ public sealed class CloudSyncService
 
     public string ActiveAppProxy { get; private set; } = "";
 
-    public void ConfigureAppProxy(string? proxyUrl, string? username = null, string? password = null)
+    public static string ActiveGlobalProxyUrl { get; private set; } = "";
+    public static string? ActiveGlobalProxyUser { get; private set; }
+    public static string? ActiveGlobalProxyPass { get; private set; }
+
+    public static HttpClient CreateProxiedHttpClient(TimeSpan timeout)
     {
         var handler = new SocketsHttpHandler
         {
             PooledConnectionLifetime = TimeSpan.FromMinutes(2)
         };
-        if (!string.IsNullOrWhiteSpace(proxyUrl))
+        if (!string.IsNullOrWhiteSpace(ActiveGlobalProxyUrl))
         {
-            var webProxy = new System.Net.WebProxy(proxyUrl.Trim());
-            if (!string.IsNullOrWhiteSpace(username))
+            var webProxy = new System.Net.WebProxy(ActiveGlobalProxyUrl);
+            if (!string.IsNullOrWhiteSpace(ActiveGlobalProxyUser))
             {
-                webProxy.Credentials = new System.Net.NetworkCredential(username, password ?? "");
+                webProxy.Credentials = new System.Net.NetworkCredential(ActiveGlobalProxyUser, ActiveGlobalProxyPass ?? "");
             }
             handler.Proxy = webProxy;
             handler.UseProxy = true;
-            ActiveAppProxy = proxyUrl.Trim();
         }
         else
         {
             handler.UseProxy = false;
-            ActiveAppProxy = "";
         }
-        var next = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(25) };
+        return new HttpClient(handler) { Timeout = timeout };
+    }
+
+    public void ConfigureAppProxy(string? proxyUrl, string? username = null, string? password = null)
+    {
+        ActiveGlobalProxyUrl = string.IsNullOrWhiteSpace(proxyUrl) ? "" : proxyUrl.Trim();
+        ActiveGlobalProxyUser = string.IsNullOrWhiteSpace(username) ? null : username;
+        ActiveGlobalProxyPass = password;
+        ActiveAppProxy = ActiveGlobalProxyUrl;
+
+        var next = CreateProxiedHttpClient(TimeSpan.FromSeconds(25));
         var prev = _http;
         _http = next;
         try { prev.Dispose(); } catch { }

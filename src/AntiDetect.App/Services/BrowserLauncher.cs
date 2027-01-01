@@ -358,7 +358,15 @@ public sealed class BrowserLauncher
         catch { }
     }
 
-    private static readonly HttpClient FaviconHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
+    private static HttpClient FaviconHttp = CloudSyncService.CreateProxiedHttpClient(TimeSpan.FromSeconds(5));
+
+    public static void ConfigureFaviconProxy()
+    {
+        var next = CloudSyncService.CreateProxiedHttpClient(TimeSpan.FromSeconds(5));
+        var prev = FaviconHttp;
+        FaviconHttp = next;
+        try { prev.Dispose(); } catch { }
+    }
 
     /// <summary>
     /// Pre-fetches 32x32 bookmark favicons (cached on disk) and seeds Chromium's Default\Favicons
