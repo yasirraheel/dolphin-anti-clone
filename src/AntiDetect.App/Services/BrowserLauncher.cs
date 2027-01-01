@@ -144,12 +144,9 @@ public sealed class BrowserLauncher
                     return (false, xErr, 0);
                 proxyServer = localSocksUrl;
             }
-            else if (settings.UseVpsRelay && VpsRelayClient.IsConfigured(settings.VpsRelayUrl, settings.VpsRelayToken))
-            {
-                return (false, "VPS Relay info missing for launch. Please try again.", 0);
-            }
             else
             {
+                // Auto-fallback to local wireproxy.exe when VPS Relay is disabled or unreachable from this ISP
                 var (wgOk, localSocksUrl, wgErr) = _wgBridge.StartBridge(profile.Id, proxy!.WireGuardConfig);
                 if (!wgOk)
                     return (false, wgErr, 0);

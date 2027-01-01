@@ -101,6 +101,29 @@ public sealed class MainForm : Form
         };
     }
 
+    private static async Task<bool> IsDirectTcpReachableAsync(string host, int port, int timeoutMs = 2500)
+    {
+        if (string.IsNullOrWhiteSpace(host) || port <= 0) return false;
+        try
+        {
+            using var tcp = new System.Net.Sockets.TcpClient();
+            using var cts = new CancellationTokenSource(timeoutMs);
+            await tcp.ConnectAsync(host.Trim(), port, cts.Token);
+            return tcp.Connected;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string ExtractRelayHost(string? relayUrl)
+    {
+        if (string.IsNullOrWhiteSpace(relayUrl)) return "";
+        if (Uri.TryCreate(relayUrl.Trim(), UriKind.Absolute, out var u)) return u.Host;
+        return "";
+    }
+
     private void SyncAllServicesProxy(string? proxyUrl, string? username = null, string? password = null)
     {
         _cloudSync.ConfigureAppProxy(proxyUrl, username, password);
@@ -488,28 +511,34 @@ public sealed class MainForm : Form
                 }
                 catch { }
 
-                // Pre-fetch VPS Relay info & ensure xray.exe asynchronously (prevents UI thread deadlock!)
+                // Pre-fetch VPS Relay info & ensure xray.exe asynchronously — with automatic fallback to local wireproxy.exe if VPS is blocked!
                 (string host, int port, string uuid, string publicKey, string shortId, string sni)? vpsRelayInfo = null;
                 var launchIsWg = string.IsNullOrWhiteSpace(profile.ProxyOverride) &&
                                  proxy != null &&
                                  string.Equals(proxy.Protocol, "wireguard", StringComparison.OrdinalIgnoreCase);
                 if (launchIsWg && appSettings.UseVpsRelay && VpsRelayClient.IsConfigured(appSettings.VpsRelayUrl, appSettings.VpsRelayToken))
                 {
-                    var xReady = await _launcher.EnsureXrayReadyAsync();
-                    if (!xReady.ok)
-                        throw new InvalidOperationException(xReady.message);
-
-                    var syncRes = await _relayClient.SyncTunnelAsync(
-                        appSettings.VpsRelayUrl, appSettings.VpsRelayToken,
-                        proxy!.Id, proxy.WireGuardConfig, proxy.Name, proxy.Country);
-                    if (!syncRes.ok)
-                        throw new InvalidOperationException($"VPS Relay sync failed: {syncRes.error}");
-
-                    var st = await _relayClient.GetStatusAsync(appSettings.VpsRelayUrl, appSettings.VpsRelayToken);
-                    if (!st.Ok)
-                        throw new InvalidOperationException($"VPS Relay status failed: {st.Error}");
-
-                    vpsRelayInfo = (st.Host, st.XrayPort, syncRes.uuid, st.RealityPublicKey, st.RealityShortId, st.RealitySni);
+                    var relayHost = ExtractRelayHost(appSettings.VpsRelayUrl);
+                    var vpsDirectOk = !string.IsNullOrWhiteSpace(relayHost) && await IsDirectTcpReachableAsync(relayHost, 8443, 2500);
+                    if (vpsDirectOk)
+                    {
+                        var xReady = await _launcher.EnsureXrayReadyAsync();
+                        if (xReady.ok)
+                        {
+                            var syncRes = await _relayClient.SyncTunnelAsync(
+                                appSettings.VpsRelayUrl, appSettings.VpsRelayToken,
+                                proxy!.Id, proxy.WireGuardConfig, proxy.Name, proxy.Country);
+                            if (syncRes.ok)
+                            {
+                                var st = await _relayClient.GetStatusAsync(appSettings.VpsRelayUrl, appSettings.VpsRelayToken);
+                                if (st.Ok && await IsDirectTcpReachableAsync(st.Host, st.XrayPort, 2000))
+                                {
+                                    vpsRelayInfo = (st.Host, st.XrayPort, syncRes.uuid, st.RealityPublicKey, st.RealityShortId, st.RealitySni);
+                                }
+                            }
+                        }
+                    }
+                    // If vpsRelayInfo is still null, BrowserLauncher automatically falls back to local wireproxy.exe (same .conf, same country!)
                 }
 
                 var (ok, message, debugPort) = _launcher.Launch(profile, proxy, appSettings, vpsRelayInfo);
@@ -635,16 +664,25 @@ public sealed class MainForm : Form
 
                 var isWg = string.Equals(px.Protocol, "wireguard", StringComparison.OrdinalIgnoreCase);
                 var appSettings = _storage.LoadSettings();
+                var usedDirectFallback = false;
                 if (isWg && appSettings.UseVpsRelay && VpsRelayClient.IsConfigured(appSettings.VpsRelayUrl, appSettings.VpsRelayToken))
                 {
-                    // Test directly through VPS Relay (zero ISP UDP 51820 interference!)
-                    var syncRes = await _relayClient.SyncTunnelAsync(
-                        appSettings.VpsRelayUrl, appSettings.VpsRelayToken,
-                        px.Id, px.WireGuardConfig, px.Name, px.Country);
-                    if (!syncRes.ok)
-                        return new { ok = false, message = $"VPS Relay sync failed: {syncRes.error}" };
-                    var tRes = await _relayClient.TestTunnelAsync(appSettings.VpsRelayUrl, appSettings.VpsRelayToken, px.Id);
-                    return new { ok = tRes.ok, ip = tRes.ip, country = tRes.country, city = tRes.city, message = tRes.message };
+                    var relayHost = ExtractRelayHost(appSettings.VpsRelayUrl);
+                    var vpsDirectOk = !string.IsNullOrWhiteSpace(relayHost) && await IsDirectTcpReachableAsync(relayHost, 8443, 2500);
+                    if (vpsDirectOk)
+                    {
+                        // Test directly through VPS Relay (matches real browser path!)
+                        var syncRes = await _relayClient.SyncTunnelAsync(
+                            appSettings.VpsRelayUrl, appSettings.VpsRelayToken,
+                            px.Id, px.WireGuardConfig, px.Name, px.Country);
+                        if (syncRes.ok)
+                        {
+                            var tRes = await _relayClient.TestTunnelAsync(appSettings.VpsRelayUrl, appSettings.VpsRelayToken, px.Id);
+                            if (tRes.ok)
+                                return new { ok = true, ip = tRes.ip, country = tRes.country, city = tRes.city, message = tRes.message };
+                        }
+                    }
+                    usedDirectFallback = true;
                 }
 
                 WireGuardBridgeService? tempBridge = null;
@@ -713,7 +751,7 @@ public sealed class MainForm : Form
                                 var cc = r.TryGetProperty("countryCode", out var ccEl) ? ccEl.GetString() ?? "" : "";
                                 var city = r.TryGetProperty("city", out var ctEl) ? ctEl.GetString() ?? "" : "";
                                 var isp = r.TryGetProperty("isp", out var ispEl) ? ispEl.GetString() ?? "" : "";
-                                return new { ok = true, ip, country, countryCode = cc, city, isp, message = $"{ip} · {country}{(string.IsNullOrWhiteSpace(city) ? "" : ", " + city)}" };
+                                return new { ok = true, ip, country, countryCode = cc, city, isp, message = $"{ip} · {country}{(string.IsNullOrWhiteSpace(city) ? "" : ", " + city)}{(usedDirectFallback ? " (Direct Fallback)" : "")}" };
                             }
                             if (r.TryGetProperty("ip", out var ipOnlyEl))
                             {
@@ -1506,13 +1544,21 @@ public sealed class MainForm : Form
         var appSettings = _storage.LoadSettings();
         if (isWg && appSettings.UseVpsRelay && VpsRelayClient.IsConfigured(appSettings.VpsRelayUrl, appSettings.VpsRelayToken))
         {
-            var syncRes = await _relayClient.SyncTunnelAsync(
-                appSettings.VpsRelayUrl, appSettings.VpsRelayToken,
-                px!.Id, px.WireGuardConfig, px.Name, px.Country);
-            if (!syncRes.ok)
-                return (false, $"VPS Relay sync failed: {syncRes.error}");
-            var tRes = await _relayClient.TestTunnelAsync(appSettings.VpsRelayUrl, appSettings.VpsRelayToken, px.Id);
-            return (tRes.ok, tRes.message);
+            var relayHost = ExtractRelayHost(appSettings.VpsRelayUrl);
+            var vpsDirectOk = !string.IsNullOrWhiteSpace(relayHost) && await IsDirectTcpReachableAsync(relayHost, 8443, 2500);
+            if (vpsDirectOk)
+            {
+                var syncRes = await _relayClient.SyncTunnelAsync(
+                    appSettings.VpsRelayUrl, appSettings.VpsRelayToken,
+                    px!.Id, px.WireGuardConfig, px.Name, px.Country);
+                if (syncRes.ok)
+                {
+                    var tRes = await _relayClient.TestTunnelAsync(appSettings.VpsRelayUrl, appSettings.VpsRelayToken, px.Id);
+                    if (tRes.ok)
+                        return (true, tRes.message);
+                }
+            }
+            // Fall through cleanly to local wireproxy.exe check when VPS is blocked/unreachable
         }
 
         WireGuardBridgeService? tempBridge = null;
