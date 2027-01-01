@@ -319,7 +319,12 @@
               })() : `<div class="px-live-status" id="profPxStatus-${escapeHtml(p.id)}"></div>`}
             </td>
             <td>${tagsHtml || '<span class="profile-sub">—</span>'}</td>
-            <td class="notes-cell" title="${escapeHtml(p.notes)}">${escapeHtml(p.notes) || '<span class="profile-sub">—</span>'}</td>
+            <td class="notes-cell">${p.notes && p.notes.trim()
+              ? `<div class="note-preview-chip" data-note-id="${escapeHtml(p.id)}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="12" height="12"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+                  <span class="note-preview-text">${escapeHtml(p.notes.replace(/\s+/g, " ").trim())}</span>
+                </div>`
+              : '<span class="profile-sub">—</span>'}</td>
             <td><span class="locale-cell">${escapeHtml(p.country || "US")} · ${escapeHtml(p.language || "en-US")}</span></td>
             <td class="col-actions">
               <div class="row-actions">
@@ -1885,6 +1890,75 @@
     if (btn) await withBtnSpinner(btn, "...", exec);
     else await exec();
   }
+
+  // Animated floating Note Preview Card on hover over NOTES column
+  (() => {
+    const card = document.createElement("div");
+    card.id = "noteTooltipCard";
+    card.className = "note-tooltip-card";
+    card.innerHTML = `
+      <div class="ntc-head">
+        <span class="ntc-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="13" height="13"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+          <span class="ntc-name"></span>
+        </span>
+        <span class="ntc-pill">NOTE</span>
+      </div>
+      <div class="ntc-body"></div>
+    `;
+    document.body.appendChild(card);
+    const nameEl = card.querySelector(".ntc-name");
+    const bodyEl = card.querySelector(".ntc-body");
+    let hideTimer = null;
+
+    const showFor = (chip) => {
+      const id = chip.dataset.noteId;
+      const p = state.profiles.find((x) => x.id === id);
+      if (!p || !p.notes || !p.notes.trim()) return;
+      clearTimeout(hideTimer);
+      nameEl.textContent = p.name || "Profile";
+      bodyEl.textContent = p.notes.trim();
+
+      card.classList.add("measuring");
+      const r = chip.getBoundingClientRect();
+      const cw = Math.min(340, Math.max(240, card.offsetWidth || 280));
+      const ch = Math.min(280, card.offsetHeight || 120);
+      card.classList.remove("measuring");
+
+      let left = r.left + r.width / 2 - cw / 2;
+      left = Math.max(12, Math.min(left, window.innerWidth - cw - 12));
+      const spaceBelow = window.innerHeight - r.bottom - 14;
+      const openUp = spaceBelow < ch && r.top > spaceBelow;
+      const top = openUp ? Math.max(12, r.top - ch - 10) : Math.min(window.innerHeight - ch - 12, r.bottom + 10);
+
+      card.style.left = `${left}px`;
+      card.style.top = `${top}px`;
+      card.style.width = `${cw}px`;
+      card.classList.toggle("open-up", openUp);
+      requestAnimationFrame(() => card.classList.add("visible"));
+    };
+
+    const scheduleHide = () => {
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => card.classList.remove("visible"), 110);
+    };
+
+    $("profilesTbody")?.addEventListener("mouseover", (e) => {
+      const chip = e.target.closest(".note-preview-chip");
+      if (chip) showFor(chip);
+    });
+    $("profilesTbody")?.addEventListener("mouseout", (e) => {
+      const chip = e.target.closest(".note-preview-chip");
+      if (!chip) return;
+      const rel = e.relatedTarget;
+      if (rel && (chip.contains(rel) || card.contains(rel))) return;
+      scheduleHide();
+    });
+    card.addEventListener("mouseenter", () => clearTimeout(hideTimer));
+    card.addEventListener("mouseleave", scheduleHide);
+    document.addEventListener("scroll", () => card.classList.remove("visible"), true);
+    window.addEventListener("resize", () => card.classList.remove("visible"));
+  })();
 
   // Inline quick proxy switcher directly inside All Profiles table
   $("profilesTbody")?.addEventListener("change", async (e) => {
