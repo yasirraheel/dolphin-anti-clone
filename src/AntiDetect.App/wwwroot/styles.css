@@ -3117,19 +3117,20 @@ body.role-user .global-topbar-actions {
 
 /* Note Preview Chip & Animated Floating Tooltip Card */
 .notes-cell {
-  max-width: 190px;
+  max-width: 240px;
 }
 .note-preview-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  max-width: 175px;
-  padding: 5px 10px;
+  gap: 7px;
+  max-width: 225px;
+  padding: 6px 11px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--text-muted);
-  font-size: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.035);
+  color: #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
   transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
 }

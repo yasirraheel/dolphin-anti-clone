@@ -274,13 +274,10 @@
       tbody.innerHTML = list.map((p) => {
         const running = state.runningIds.has(p.id);
         const checked = state.selectedIds.has(p.id) ? "checked" : "";
-        const allTags = (p.tags || []).filter(Boolean);
-        const tagsHtml = allTags.length
-          ? `<div class="tags-wrap" data-tag-id="${escapeHtml(p.id)}">
-              <span class="tag-chip">${escapeHtml(allTags[0])}</span>
-              ${allTags.length > 1 ? `<span class="tags-more">+${allTags.length - 1}</span>` : ""}
-            </div>`
-          : "";
+        const noteText = ((p.notes || "").trim())
+          ? p.notes.trim()
+          : (p.tags || []).filter(Boolean).join(", ");
+        const notePreview = noteText.replace(/\s+/g, " ").trim();
         return `
           <tr data-id="${escapeHtml(p.id)}">
             <td class="col-check"><input type="checkbox" class="row-check" data-id="${escapeHtml(p.id)}" ${checked} /></td>
@@ -323,11 +320,10 @@
                 return `<div class="px-live-status" id="profPxStatus-${escapeHtml(p.id)}" data-prof-status="${escapeHtml(p.id)}"></div>`;
               })() : `<div class="px-live-status" id="profPxStatus-${escapeHtml(p.id)}"></div>`}
             </td>
-            <td class="tags-cell">${tagsHtml || '<span class="profile-sub">—</span>'}</td>
-            <td class="notes-cell">${p.notes && p.notes.trim()
+            <td class="notes-cell">${noteText
               ? `<div class="note-preview-chip" data-note-id="${escapeHtml(p.id)}">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="12" height="12"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
-                  <span class="note-preview-text">${escapeHtml(p.notes.replace(/\s+/g, " ").trim())}</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+                  <span class="note-preview-text">${escapeHtml(notePreview)}</span>
                 </div>`
               : '<span class="profile-sub">—</span>'}</td>
             <td><span class="locale-cell">${escapeHtml(p.country || "US")} · ${escapeHtml(p.language || "en-US")}</span></td>
@@ -1921,13 +1917,13 @@
       const id = kind === "tag" ? el.dataset.tagId : el.dataset.noteId;
       const p = state.profiles.find((x) => x.id === id);
       if (!p) return;
-      const content = kind === "tag"
-        ? (p.tags || []).filter(Boolean).join("\n")
-        : (p.notes || "").trim();
+      const noteVal = (p.notes || "").trim();
+      const tagVal = (p.tags || []).filter(Boolean).join(", ");
+      const content = noteVal || tagVal;
       if (!content) return;
       clearTimeout(hideTimer);
       nameEl.textContent = p.name || "Profile";
-      if (pillEl) pillEl.textContent = kind === "tag" ? "TAGS" : "NOTE";
+      if (pillEl) pillEl.textContent = "NOTE";
       bodyEl.textContent = content;
 
       card.classList.add("measuring");
